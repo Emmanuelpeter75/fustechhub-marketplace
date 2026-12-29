@@ -3,7 +3,7 @@
 Stack: React + Vite (frontend) + Hono on Cloudflare Pages Functions (server) + Turso (SQLite)
 + Cloudinary (photos) + Resend (email). Tests: Vitest (141 tests, all passing).
 Run `pnpm test`, `pnpm typecheck`, `pnpm build`. Dev: `pnpm dev` (http://localhost:8788,
-bind 0.0.0.0 — FUSTECHHub sign-in only allows `localhost` origin).
+bind 0.0.0.0 — FUSTECHHub sign-in only allows `localhost` origin).like everything
 
 **Working root: `/home/user/fustech-incoming/`** (extracted from the user's Drive zip
 `fustech-send-to-agent.zip`). Stray root duplicate files from a bad prior extraction were
