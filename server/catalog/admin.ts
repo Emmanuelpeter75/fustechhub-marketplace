@@ -1,4 +1,5 @@
 import type { DbLike } from './queries';
+import { listingImageUrls } from './orders';
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
@@ -19,6 +20,7 @@ export interface AdminListing {
   vendorName: string;
   vendorKind: string;
   createdAt: string;
+  imageUrl: string | null;
 }
 
 export async function listAdminListings(db: DbLike, view: ListingView, category: string | null): Promise<AdminListing[]> {
@@ -42,7 +44,7 @@ export async function listAdminListings(db: DbLike, view: ListingView, category:
           WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 200`,
     args,
   });
-  return rows.map((r) => ({
+  const listings = rows.map((r) => ({
     id: str(r.id),
     title: str(r.title),
     price: Number(r.price_naira),
@@ -56,7 +58,11 @@ export async function listAdminListings(db: DbLike, view: ListingView, category:
     vendorName: str(r.store_name),
     vendorKind: str(r.kind),
     createdAt: str(r.created_at),
+    imageUrl: null as string | null,
   }));
+  const images = await listingImageUrls(db, listings.map((l) => l.id));
+  for (const l of listings) l.imageUrl = images.get(l.id)?.[0] ?? null;
+  return listings;
 }
 
 export async function categoriesWithCounts(db: DbLike) {
@@ -67,6 +73,116 @@ export async function categoriesWithCounts(db: DbLike) {
     args: [],
   });
   return rows.map((r) => ({ slug: str(r.slug), label: str(r.label), icon: str(r.icon), listingCount: Number(r.listing_count) }));
+}
+
+// Informational recent-activities feed for the admin Overview: new registrations,
+// product submissions, approvals, orders, reports and completions. Read-only.
+export interface ActivityItem {
+  id: string;
+  icon: string;
+  tone: 'info' | 'warning' | 'success' | 'error' | 'neutral';
+  title: string;
+  detail: string;
+  at: string;
+}
+
+export async function recentActivities(db: DbLike, limit = 12): Promise<ActivityItem[]> {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const events: ActivityItem[] = [];
+
+  const vendors = await db.execute({
+    sql: `SELECT v.id, v.store_name, v.kind, v.created_at FROM vendors v
+          JOIN users u ON u.id = v.user_id
+          WHERE v.created_at >= ? AND (v.kind = 'student' OR u.email_verified_at IS NOT NULL)
+          ORDER BY v.created_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of vendors.rows) {
+    events.push({
+      id: `vendor-${str(r.id)}`, icon: 'storefront', tone: 'info',
+      title: `New seller registration from ${str(r.store_name)} (${str(r.kind) === 'student' ? 'Student Seller' : 'Business Vendor'})`,
+      detail: str(r.created_at) === '' ? '' : `Awaiting verification in Vendor Management`,
+      at: str(r.created_at),
+    });
+  }
+
+  const listings = await db.execute({
+    sql: `SELECT id, title, created_at FROM listings WHERE created_at >= ? ORDER BY created_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of listings.rows) {
+    events.push({
+      id: `listing-new-${str(r.id)}`, icon: 'inventory_2', tone: 'warning',
+      title: `New product submitted: ${str(r.title)}`,
+      detail: 'Queued for listing approval',
+      at: str(r.created_at),
+    });
+  }
+
+  const approved = await db.execute({
+    sql: `SELECT l.id, l.title, l.reviewed_at FROM listings l
+          WHERE l.status IN ('approved') AND l.reviewed_at IS NOT NULL AND l.reviewed_at >= ?
+          ORDER BY l.reviewed_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of approved.rows) {
+    events.push({
+      id: `listing-approved-${str(r.id)}`, icon: 'check_circle', tone: 'success',
+      title: `Product approved: ${str(r.title)}`,
+      detail: 'Reviewed and published to the marketplace',
+      at: str(r.reviewed_at),
+    });
+  }
+
+  const orders = await db.execute({
+    sql: `SELECT e.id, e.reference, e.status, l.title, l.price_naira, e.created_at
+          FROM enquiries e JOIN listings l ON l.id = e.listing_id
+          WHERE e.created_at >= ? ORDER BY e.created_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of orders.rows) {
+    const paid = str(r.status) !== 'sent';
+    events.push({
+      id: `order-${str(r.id)}`, icon: 'shopping_bag', tone: 'info',
+      title: `New order ${str(r.reference)} placed for ${str(r.title)}`,
+      detail: `Payment status: ${paid ? 'Paid' : 'Waiting for payment'}`,
+      at: str(r.created_at),
+    });
+  }
+
+  const completed = await db.execute({
+    sql: `SELECT e.id, e.reference, e.completed_at
+          FROM enquiries e WHERE e.status = 'completed' AND e.completed_at >= ?
+          ORDER BY e.completed_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of completed.rows) {
+    events.push({
+      id: `order-done-${str(r.id)}`, icon: 'local_shipping', tone: 'success',
+      title: `Order ${str(r.reference)} marked Completed`,
+      detail: 'Buyer confirmed collection',
+      at: str(r.completed_at),
+    });
+  }
+
+  const reports = await db.execute({
+    sql: `SELECT r.id, r.reason, r.created_at, l.title
+          FROM listing_reports r JOIN listings l ON l.id = r.listing_id
+          WHERE r.created_at >= ? ORDER BY r.created_at DESC LIMIT 8`,
+    args: [since],
+  });
+  for (const r of reports.rows) {
+    events.push({
+      id: `report-${str(r.id)}`, icon: 'flag', tone: 'error',
+      title: `Report submitted against ${str(r.title)}`,
+      detail: `Reason: ${str(r.reason)}`,
+      at: str(r.created_at),
+    });
+  }
+
+  return events
+    .sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0))
+    .slice(0, limit);
 }
 
 export const LISTING_ACTIONS = ['approve', 'reject', 'archive', 'restore', 'remove', 'feature', 'unfeature', 'sold_out', 'available'] as const;

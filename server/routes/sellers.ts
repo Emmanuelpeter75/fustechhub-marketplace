@@ -20,6 +20,7 @@ import {
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, writeSessionCookie } from './account';
 import { notify, sellerForVendor } from '../email/notify';
 import { alertAdmin } from '../email/admin-alerts';
+import { recentActivities } from '../catalog/admin';
 import { applicationDecisionEmail, passwordResetEmail, verifyEmailEmail } from '../email/templates';
 
 const UNAVAILABLE = { error: 'The marketplace is unavailable right now. Please try again shortly.' };
@@ -195,7 +196,7 @@ export function registerSellerRoutes(app: Hono<{ Bindings: Env }>) {
       const dbc = db(c.env);
       const admin = await requireAdmin(c, dbc);
       if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
-      return c.json({ counts: await overviewCounts(dbc) });
+      return c.json({ counts: await overviewCounts(dbc), activities: await recentActivities(dbc) });
     } catch {
       return c.json(UNAVAILABLE, 503);
     }

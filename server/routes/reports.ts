@@ -6,7 +6,8 @@ import { requireAdmin, requireApprovedSeller } from '../auth/guard';
 import { currentUser } from '../auth/accounts';
 import { getCookie } from 'hono/cookie';
 import { SESSION_COOKIE } from './account';
-import { actionReport, createReport, listReports, listSellerOrders } from '../catalog/reports';
+import { actionReport, createReport, listReports, listSellerOrders, warnReport } from '../catalog/reports';
+import { notify } from '../email/notify';
 
 const UNAVAILABLE = { error: 'The marketplace is unavailable right now. Please try again shortly.' };
 
@@ -47,8 +48,14 @@ export function registerReportRoutes(app: Hono<{ Bindings: Env }>) {
       const dbc = db(c.env);
       const admin = await requireAdmin(c, dbc);
       if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
-      const body = (await c.req.json().catch(() => ({}))) as { action?: string };
-      if (body.action !== 'dismiss' && body.action !== 'hide') return c.json({ error: 'Choose dismiss or hide.' }, 400);
+      const body = (await c.req.json().catch(() => ({}))) as { action?: string; note?: string };
+      if (body.action === 'warn') {
+        const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null;
+        const result = await warnReport(dbc, admin.id, c.req.param('id'), note, notify, c.env);
+        if (!result.ok) return c.json({ error: result.message }, result.status);
+        return c.json({ ok: true });
+      }
+      if (body.action !== 'dismiss' && body.action !== 'hide') return c.json({ error: 'Choose dismiss, warn or hide.' }, 400);
       const result = await actionReport(dbc, admin.id, c.req.param('id'), body.action);
       if (!result.ok) return c.json({ error: result.message }, result.status);
       return c.json({ ok: true });

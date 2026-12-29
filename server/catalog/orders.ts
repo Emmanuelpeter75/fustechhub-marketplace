@@ -135,7 +135,7 @@ interface OrderRow {
 const ORDER_SELECT = `
   SELECT e.reference, e.status, e.listing_id, l.title AS listing_title, l.type AS listing_type, l.price_naira AS price,
          e.pickup_location_text AS pickup, e.stock_warning, e.buyer_phone, bu.name AS buyer_name, bu.email AS buyer_email,
-         v.store_name AS seller_name, su.email AS seller_email, e.seller_link_hash, e.seller_link_expires_at,
+         v.store_name AS seller_name, v.whatsapp AS seller_whatsapp, su.email AS seller_email, e.seller_link_hash, e.seller_link_expires_at,
          e.expired_at, e.marked_paid_at
   FROM enquiries e
   JOIN listings l ON l.id = e.listing_id
@@ -277,18 +277,24 @@ export async function renewSellerLink(db: DbLike, ref: string, adminId: string):
   return { ok: true, token, sellerEmail: o.seller_email, sellerName: o.seller_name, listingTitle: o.listing_title, price: o.price, pickup: o.pickup, expires };
 }
 
-export async function listAdminOrders(db: DbLike, view: 'open' | 'expired' | 'paid' | 'all') {
+export async function listAdminOrders(db: DbLike, view: 'open' | 'expired' | 'paid' | 'completed' | 'all') {
   const where =
     view === 'open' ? "e.status = 'sent' AND (e.seller_link_expires_at IS NULL OR e.seller_link_expires_at > datetime('now'))" :
     view === 'expired' ? "e.status = 'sent' AND e.seller_link_expires_at <= datetime('now')" :
-    view === 'paid' ? "e.status IN ('marked_paid', 'handed_over', 'access_released')" : '1 = 1';
+    view === 'paid' ? "e.status IN ('marked_paid', 'handed_over', 'access_released')" :
+    view === 'completed' ? "e.status = 'completed'" : '1 = 1';
   const { rows } = await db.execute({ sql: `${ORDER_SELECT} WHERE ${where} ORDER BY e.created_at DESC LIMIT 200`, args: [] });
-  return rows.map((r) => ({
-    reference: str(r.reference), status: str(r.status), listingTitle: str(r.listing_title), listingType: str(r.listing_type),
+  const orders = rows.map((r) => ({
+    reference: str(r.reference), status: str(r.status), listingId: str(r.listing_id), listingTitle: str(r.listing_title), listingType: str(r.listing_type),
     price: Number(r.price), pickup: str(r.pickup) || null, stockWarning: Number(r.stock_warning) === 1,
-    buyerName: str(r.buyer_name), buyerPhone: str(r.buyer_phone), sellerName: str(r.seller_name),
+    buyerName: str(r.buyer_name), buyerPhone: str(r.buyer_phone), sellerName: str(r.seller_name), sellerWhatsapp: str(r.seller_whatsapp) || null,
+    createdAt: str(r.created_at),
     linkExpiresAt: r.seller_link_expires_at ? str(r.seller_link_expires_at) : null,
+    imageUrl: null as string | null,
   }));
+  const images = await listingImageUrls(db, orders.map((o) => o.listingId));
+  for (const o of orders) o.imageUrl = images.get(o.listingId)?.[0] ?? null;
+  return orders;
 }
 
 export async function listBuyerOrders(db: DbLike, buyerUserId: string) {

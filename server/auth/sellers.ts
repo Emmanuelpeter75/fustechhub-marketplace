@@ -170,6 +170,12 @@ export async function overviewCounts(db: DbLike) {
     liveListings: await count("SELECT COUNT(*) AS n FROM listings WHERE status = 'approved' AND sold_out = 0"),
     featuredListings: await count("SELECT COUNT(*) AS n FROM listings WHERE status = 'approved' AND featured = 1"),
     buyers: await count("SELECT COUNT(*) AS n FROM users WHERE role = 'buyer'"),
+    // Overview statistics required by the admin dashboard.
+    pendingListings: await count("SELECT COUNT(*) AS n FROM listings WHERE status = 'pending'"),
+    approvedSellers: await count("SELECT COUNT(*) AS n FROM vendors WHERE status = 'approved'"),
+    totalListings: await count('SELECT COUNT(*) AS n FROM listings'),
+    totalOrders: await count('SELECT COUNT(*) AS n FROM enquiries'),
+    completedOrders: await count("SELECT COUNT(*) AS n FROM enquiries WHERE status = 'completed'"),
   };
 }
 

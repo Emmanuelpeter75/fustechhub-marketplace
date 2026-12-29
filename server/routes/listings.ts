@@ -3,7 +3,7 @@ import type { Env } from '../env';
 import { createDb } from '../db/client';
 import type { DbLike } from '../catalog/queries';
 import { requireAdmin, requireApprovedSeller } from '../auth/guard';
-import { addLocation, listLocations, setLocationActive } from '../catalog/locations';
+import { addLocation, editLocation, listLocations, removeLocation, setLocationActive } from '../catalog/locations';
 import { createListing, deleteListing, getSellerListing, listSellerListings, updateListing } from '../catalog/listings';
 import { getSellerProfile, updateSellerProfile } from '../catalog/profile';
 import { notify } from '../email/notify';
@@ -204,6 +204,33 @@ export function registerListingRoutes(app: Hono<{ Bindings: Env }>) {
       const body = (await c.req.json().catch(() => ({}))) as { active?: boolean };
       if (typeof body.active !== 'boolean') return c.json({ error: 'Say whether the location is on or off.' }, 400);
       const result = await setLocationActive(dbc, admin.id, c.req.param('id'), body.active);
+      if (!result.ok) return c.json({ error: result.message }, result.status);
+      return c.json({ ok: true });
+    } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
+
+  app.post('/api/admin/pickup-locations/:id/edit', async (c) => {
+    try {
+      const dbc = db(c.env);
+      const admin = await requireAdmin(c, dbc);
+      if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
+      const input = await c.req.json().catch(() => null);
+      const result = await editLocation(dbc, admin.id, c.req.param('id'), input);
+      if (!result.ok) return c.json({ error: result.message }, result.status);
+      return c.json({ ok: true });
+    } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
+
+  app.post('/api/admin/pickup-locations/:id/remove', async (c) => {
+    try {
+      const dbc = db(c.env);
+      const admin = await requireAdmin(c, dbc);
+      if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
+      const result = await removeLocation(dbc, admin.id, c.req.param('id'));
       if (!result.ok) return c.json({ error: result.message }, result.status);
       return c.json({ ok: true });
     } catch {

@@ -1,4 +1,5 @@
 import type { DbLike } from './queries';
+import type { EmailEnv } from '../email/resend';
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
@@ -80,6 +81,53 @@ export async function actionReport(db: DbLike, adminId: string, reportId: string
     args: [crypto.randomUUID(), adminId, `report_${action}`, 'listing', listingId, reportId],
   });
   await db.batch(stmts, 'write');
+  return { ok: true };
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+
+// Warn Seller: emails the seller a moderation warning, records the audit entry, and marks the
+// report actioned — the same status path as Hide, so the report leaves the open queue.
+export async function warnReport(
+  db: DbLike,
+  adminId: string,
+  reportId: string,
+  adminNote: string | null,
+  notify: (env: EmailEnv, to: string, msg: { subject: string; html: string; text: string }) => Promise<void>,
+  env: EmailEnv,
+): Promise<{ ok: true } | { ok: false; status: 404; message: string }> {
+  const { rows } = await db.execute({
+    sql: `SELECT r.id, r.listing_id, r.reason, r.details FROM listing_reports r WHERE r.id = ?`,
+    args: [reportId],
+  });
+  const report = rows[0];
+  if (!report) return { ok: false, status: 404, message: 'Report not found.' };
+  const listingId = str(report.listing_id);
+  const { rows: vendorRows } = await db.execute({
+    sql: `SELECT v.email, v.store_name FROM vendors v JOIN listings l ON l.vendor_id = v.id WHERE l.id = ?`,
+    args: [listingId],
+  });
+  const vendor = vendorRows[0];
+  await db.batch(
+    [
+      { sql: "UPDATE listing_reports SET status = 'actioned', actioned_at = datetime('now') WHERE id = ?", args: [reportId] },
+      { sql: 'INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, detail) VALUES (?, ?, ?, ?, ?, ?)', args: [crypto.randomUUID(), adminId, 'report_warn', 'listing', listingId, `${reportId}${adminNote ? `: ${adminNote}` : ''}`] },
+    ],
+    'write',
+  );
+  const storeName = vendor ? str(vendor.store_name) : '';
+  if (vendor && vendor.email) {
+    const reason = str(report.reason);
+    const details = str(report.details);
+    const note = adminNote ?? '';
+    const text = `Hi ${storeName || 'there'},\n\nA product listed in your store on the FUSTECHHub Marketplace has been reported by a buyer.\n\nReason: ${reason}${details ? `\nDetails: ${details}` : ''}\n${note ? `Moderation note from our team: ${note}` : ''}\n\nPlease review the listing and make sure it meets our marketplace guidelines (accurate description, fair pricing, clear photos). Continued listings that violate the guidelines may be hidden or removed.\n\nThis is a warning — no action has been taken against your listing at this time unless you were told otherwise.\n\nRegards,\nFUSTECHHub Marketplace Moderation`;
+    const html = `<p>Hi ${escapeHtml(storeName || 'there')},</p><p>A product listed in your store on the FUSTECHHub Marketplace has been reported by a buyer.</p><p><strong>Reason:</strong> ${escapeHtml(reason)}${details ? `<br><strong>Details:</strong> ${escapeHtml(details)}` : ''}${note ? `<br><strong>Moderation note from our team:</strong> ${escapeHtml(note)}` : ''}</p><p>Please review the listing and make sure it meets our marketplace guidelines (accurate description, fair pricing, clear photos). Continued listings that violate the guidelines may be hidden or removed.</p><p>This is a warning — no action has been taken against your listing at this time unless you were told otherwise.</p><p>Regards,<br>FUSTECHHub Marketplace Moderation</p>`;
+    try {
+      await notify(env, str(vendor.email), { subject: 'FUSTECHHub Marketplace moderation warning', html, text });
+    } catch (err) {
+      console.error('report warning email failed', err);
+    }
+  }
   return { ok: true };
 }
 
