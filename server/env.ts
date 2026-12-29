@@ -1,4 +1,7 @@
 export interface Env {
+  // Static website assets (dist/) bound by the Workers [assets] config.
+  ASSETS?: Fetcher;
+
   OAUTH_CLIENT_ID: string;
   OAUTH_ISSUER_BASE: string;
   SESSION_SECRET: string;

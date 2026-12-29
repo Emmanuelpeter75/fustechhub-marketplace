@@ -1,8 +1,13 @@
 name = "fustechhub-marketplace"
+main = "server/worker.ts"
 compatibility_date = "2026-01-01"
-pages_build_output_dir = "dist"
 
-# Public values only. Secrets go in .dev.vars locally and in the Pages dashboard in production.
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# Public values only. Secrets go in .dev.vars locally and in Cloudflare's Settings for production.
 [vars]
 OAUTH_CLIENT_ID = "19d6b007-b10b-4a64-a826-68d2f69cf029"
 OAUTH_ISSUER_BASE = "https://pcqghwkofiajfnigiyrv.supabase.co/auth/v1"
