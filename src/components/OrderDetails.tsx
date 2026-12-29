@@ -3,6 +3,7 @@ import { useApi, postJson } from '../lib/api';
 import { formatNaira } from '../lib/format';
 import { Icon } from './Icon';
 import { LoadingBlock, ErrorBlock } from './DataState';
+import { HelpIcon } from './HelpIcon';
 
 interface OrderDetail {
   reference: string;
@@ -203,12 +204,16 @@ export function OrderDetails({
 
               {/* Order details — delivery/pickup only applies to physical products */}
               <div className="card space-y-2 p-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
+                <h3 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                   {order.listing.type === 'physical' ? 'Order &amp; delivery' : 'Order details'}
+                  <HelpIcon
+                    to={role === 'buyer' ? 'buyer-delivery' : 'seller-order-fulfilment'}
+                    label={role === 'buyer' ? 'Delivery help' : 'Order fulfilment help'}
+                  />
                 </h3>
                 <Row icon="schedule" label="Placed" value={fmtDate(order.createdAt)} />
-                <Row icon="payment" label="Payment" value={order.status === 'sent' ? 'Not confirmed' : 'Confirmed'} />
-                {order.listing.type === 'physical' && <Row icon="location_on" label="Pickup" value={order.pickup ?? '—'} />}
+                <Row icon="payment" label="Payment" value={order.status === 'sent' ? 'Not confirmed' : 'Confirmed'} helpTo={role === 'buyer' ? 'buyer-payment' : 'seller-payment-confirmation'} />
+                {order.listing.type === 'physical' && <Row icon="location_on" label="Pickup" value={order.pickup ?? '—'} helpTo={role === 'buyer' ? 'buyer-delivery' : 'seller-order-fulfilment'} />}
                 {order.markedPaidAt && <Row icon="verified" label="Marked paid" value={fmtDate(order.markedPaidAt)} />}
                 {order.completedAt && <Row icon="verified" label="Completed" value={fmtDate(order.completedAt)} />}
               </div>
@@ -235,7 +240,8 @@ export function OrderDetails({
 
               {/* Buyer access link */}
               {role === 'buyer' && order.accessLink && (
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <HelpIcon to="buyer-digital-access" label="Digital access help" className="!mr-auto" />
                   <a href={order.accessLink} target="_blank" rel="noopener noreferrer" className="btn-secondary flex-1">
                     <Icon name="link" className="text-[16px]" /> Open access link
                   </a>
@@ -265,16 +271,19 @@ export function OrderDetails({
             {role === 'buyer' && order.status === 'handed_over' && (
               <button disabled={busy} onClick={() => runAction(`/api/orders/${encodeURIComponent(reference)}/collect`)} className="btn-primary w-full">
                 <Icon name="verified" className="text-[16px]" /> Mark as Collected
+                <HelpIcon to="buyer-delivery" label="When to confirm receipt" className="!ml-auto" />
               </button>
             )}
             {role === 'seller' && order.status === 'sent' && (
               <button disabled={busy} onClick={() => runAction(`/api/seller/orders/${encodeURIComponent(reference)}/mark-paid`)} className="btn-primary w-full">
                 <Icon name="payment" className="text-[16px]" /> Mark as Paid
+                <HelpIcon to="seller-payment-confirmation" label="When to mark an order paid" className="!ml-auto" />
               </button>
             )}
             {role === 'seller' && order.status === 'marked_paid' && (
               <button disabled={busy} onClick={() => runAction(`/api/seller/orders/${encodeURIComponent(reference)}/handed-over`)} className="btn-primary w-full">
                 <Icon name="inventory_2" className="text-[16px]" /> Mark as Delivered
+                <HelpIcon to="seller-order-fulfilment" label="Order fulfilment help" className="!ml-auto" />
               </button>
             )}
             {!busy && !(role === 'buyer' && order.status === 'handed_over') && !(role === 'seller' && (order.status === 'sent' || order.status === 'marked_paid')) && (
@@ -287,12 +296,15 @@ export function OrderDetails({
   );
 }
 
-function Row({ icon, label, value }: { icon: string; label: string; value: string }) {
+function Row({ icon, label, value, helpTo }: { icon: string; label: string; value: string; helpTo?: string }) {
   return (
     <div className="flex items-start gap-2 text-sm">
       <Icon name={icon} className="mt-0.5 text-[16px] text-on-surface-variant" />
       <div className="min-w-0 flex-1">
-        <span className="block text-xs text-on-surface-variant">{label}</span>
+        <span className="flex items-center gap-1">
+          <span className="block text-xs text-on-surface-variant">{label}</span>
+          {helpTo && <HelpIcon to={helpTo} label={label} className="!ml-0" />}
+        </span>
         <span className="block font-medium">{value}</span>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { HelpIcon } from '../components/HelpIcon';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CATEGORIES, TYPE_LABELS, type ListingType } from '../data/catalog';
@@ -197,7 +198,7 @@ export default function NewListingPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <header>
-        <h1 className="font-headline text-[26px] font-semibold md:text-[32px]">{isEdit ? 'Edit product' : 'Add a product'}</h1>
+        <h1 className="flex items-center gap-2 font-headline text-[26px] font-semibold md:text-[32px]">{isEdit ? 'Edit product' : 'Add a product'}<HelpIcon to="seller-listing-approval" label="How listing approval works" /></h1>
         {isEdit && (
           <Link to="/dashboard" className="mt-1 inline-block text-sm font-semibold text-electric-blue">Back to dashboard</Link>
         )}
@@ -264,8 +265,9 @@ export default function NewListingPage() {
         )}
 
         {type !== 'physical' && (
-          <label className="block text-sm font-semibold">
+          <label className="flex items-center gap-1 block text-sm font-semibold">
             Private access link (Google Drive or course link)
+            <HelpIcon to="digital-products" label="Digital access links" />
             <input type="url" className="field mt-1" value={accessLink} onChange={(e) => setAccessLink(e.target.value)} required />
             <span className="mt-1 block text-xs font-normal text-on-surface-variant">Kept private. Buyers receive it after you mark their order as paid.</span>
           </label>

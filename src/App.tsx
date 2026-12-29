@@ -25,6 +25,11 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SellerProfilePage from './pages/SellerProfilePage';
 import StudentRegisterPage from './pages/StudentRegisterPage';
+import HelpSupportPage from './pages/HelpSupportPage';
+import FaqPage from './pages/FaqPage';
+import ContactPage from './pages/ContactPage';
+import TermsPage from './pages/TermsPage';
+import PrivacyPage from './pages/PrivacyPage';
 
 export default function App() {
   return (
@@ -57,6 +62,11 @@ export default function App() {
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="/admin/applications" element={<Navigate to="/admin?section=vendors" replace />} />
+        <Route path="/help-support" element={<HelpSupportPage />} />
+        <Route path="/faq" element={<FaqPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Layout>

@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon';
 import { EmptyState } from '../components/ui';
 import { LoadingBlock, ErrorBlock, SkeletonRowList } from '../components/DataState';
 import { OrderDetails } from '../components/OrderDetails';
+import { HelpIcon } from '../components/HelpIcon';
 import { useApi } from '../lib/api';
 import { useSession } from '../lib/session';
 
@@ -67,7 +68,10 @@ export default function OrdersPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <header>
-        <h1 className="mb-1 font-headline text-[26px] font-semibold md:text-[36px]">My Orders</h1>
+        <h1 className="flex items-center gap-2 font-headline text-[26px] font-semibold md:text-[36px]">
+          My Orders
+          <HelpIcon to="buyer-order-placement" label="How to place an order" />
+        </h1>
         <p className="text-on-surface-variant">Keep your order reference. Digital and course access links appear here once the order is paid.</p>
       </header>
       {req.loading && <SkeletonRowList count={3} />}
@@ -92,7 +96,8 @@ export default function OrdersPage() {
               <p className="text-sm text-on-surface-variant">Seller: {o.sellerName}{o.pickup ? ` · Pickup: ${o.pickup}` : ''}</p>
             </button>
             {o.accessLink && (
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                <HelpIcon to="buyer-digital-access" label="How digital access works" className="!mr-auto" />
                 <a href={o.accessLink} target="_blank" rel="noopener noreferrer" className="btn-primary flex-1">Open your access link</a>
                 <button
                   type="button"

@@ -1,108 +1,144 @@
-# FUSTECHHub Admin Dashboard — Stitch UI Integration
+# FUSTECHHub Marketplace — Help & Support System
 
-## Summary
+A complete, integrated Help & Support system, buyer/seller guides, Marketplace User
+Agreement, FAQ, Terms of Use, Privacy Policy, a redesigned compact footer, and a favicon
+built from the existing logo. Everything is wired into the existing project — no standalone
+demo, no invented contact details or guarantees.
 
-The 8 redesigned Stitch Admin Dashboard screens have been integrated into the existing
-FUSTECHHub Marketplace admin dashboard at `src/pages/AdminPage.tsx`, making the Stitch UI
-the **actual admin interface**. All existing backend functionality, workflows, database
-operations, API integrations, permissions, and business logic are preserved — nothing was
-replaced with dummy data or frontend-only interactions.ok
+## New routes
 
-## Files changed (10)
+| Route | Page |
+|-------|------|
+| `/help-support` | Central Help & Support page (8 sections, sidebar + mobile dropdown, scroll-spy, hash navigation) |
+| `/faq` | Searchable, expandable FAQ with categories and Read More links |
+| `/contact` | Honest contact page using the real support channels |
+| `/terms` | Terms of Use |
+| `/privacy` | Privacy Policy (grounded in the actual data practices) |
 
-| File | Change |
-|------|--------|
-| `src/pages/AdminPage.tsx` | **Rewritten** — full Stitch-based admin UI (8 sections, sidebar drawer, all modals). |
-| `tailwind.config.ts` | Rewritten with the full Stitch design token set (light-* palette, typography scale, gutter/page-margin spacing). Existing marketplace colours retained. |
-| `server/auth/sellers.ts` | `overviewCounts` extended with the 8 required stats; `/api/admin/overview` now also returns `activities`. |
-| `server/catalog/admin.ts` | `AdminListing.imageUrl` (via `listingImageUrls`); new `recentActivities(db, limit)` informational feed. |
-| `server/catalog/orders.ts` | `listAdminOrders` adds a `completed` view + `imageUrl` + `sellerWhatsapp` + `createdAt`; `ORDER_SELECT` exposes `listing_id` and `seller_whatsapp`. |
-| `server/catalog/locations.ts` | New `editLocation` and `removeLocation` (guarded against listings still using the location). |
-| `server/catalog/reports.ts` | New `warnReport` (email seller + audit log + mark report `actioned`). |
-| `server/routes/reports.ts` | `/api/admin/reports/:id/action` accepts `warn` (with optional note) alongside `dismiss`/`hide`. |
-| `server/routes/listings.ts` | New `POST /api/admin/pickup-locations/:id/edit` and `POST /api/admin/pickup-locations/:id/remove`. |
-| `server/routes/sellers.ts` | Overview route returns `{ counts, activities }`. |
+## What was built
 
-## What was implemented (per screen)
+### Help & Support page (`/help-support`)
+- Clean, app-like interface with 8 sections, each with a stable kebab-case HTML id:
+  `marketplace-guide`, `buyer-guide`, `seller-guide`, `marketplace-rules`,
+  `user-agreement`, `orders-payments-delivery`, `digital-products`,
+  `complaints-and-support`.
+- **Desktop:** compact, sticky left sidebar listing all sections; highlights the active
+  section as you scroll; main content at a comfortable reading width.
+- **Mobile / PWA:** compact "Navigate to a section ▼" dropdown at the top that expands to
+  the full list, navigates and closes on selection, and indicates the current section. No
+  permanent sidebar, no bottom link list. Desktop sidebar and mobile dropdown share the
+  same section list and IDs (always in sync).
+- Sub-sections also carry stable ids (`buyer-order-placement`, `buyer-payment`,
+  `buyer-delivery`, `buyer-cancellation`, `buyer-digital-access`,
+  `seller-listing-approval`, `seller-responsibilities`, `seller-order-fulfilment`,
+  `seller-payment-confirmation`, `prohibited-products`, `reporting-a-seller`, etc.).
+- **Hash navigation:** clicking a section (sidebar, dropdown, or a contextual help link)
+  scrolls to it, briefly emphasizes it, offsets for the sticky header, preserves the URL
+  hash, works on refresh, and supports keyboard + back navigation.
 
-### Overview
-- 8 required statistic cards: **Pending Vendor Approvals, Pending Listing Approvals,
-  Approved Sellers, Featured Products, Total Product Listings, Buyer Accounts, Total Orders,
-  Completed Orders**. Each links to its management page and a filtered tab
-  (e.g. Pending Vendor Approvals → Vendor Management → Pending tab).
-- **Correction applied:** the Pending Approvals section with direct approve/reject was
-  **removed**. Recent Activities is informational only (registrations, submissions, approvals,
-  new orders, completions, reports over 30 days) — no approve/reject actions on the Overview.
-- Approval actions remain inside the relevant management section.
+### Content (all grounded in the confirmed Marketplace workflow)
+- **Marketplace Guide** — what it does / who can use it / does vs does-not, plus the
+  confirmed facts (student focus, listing types, admin approval, WhatsApp, no payments,
+  no delivery, verified seller identity, digital links reviewed).
+- **Buyer Guide** — step-by-step order placement, payment, delivery/collection,
+  cancellation, and digital access.
+- **Seller Guide** — unified for Student Sellers and Business Vendors (with the
+  difference highlighted), listing approval, responsibilities, order workflow, payment
+  confirmation, and problems.
+- **Marketplace Rules & Safety** — prohibited products/practices and reporting & moderation
+  (no promise that every report leads to a ban/refund).
+- **Marketplace User Agreement** — responsibilities of buyers, student sellers and
+  business vendors; no invented guarantees.
+- **Orders, Payments & Delivery** — a dedicated does/does-not section making the
+  Marketplace's limits clear.
+- **Digital Products & Courses** — how access links are reviewed and auto-released.
+- **Complaints, Disputes & Support** — how to get help and what to expect.
 
-### Vendor Management
-- Tabs **All / Pending / Approved / Rejected**; student sellers and business vendors together
-  with a clear type badge. Search + vendor-type filter.
-- Manage modal: **pending → Approve + Close**; **approved → details + Close (no Approve) +
-  View Store** (only approved vendors get View Store); rejected → Inspect + Re-approve.
-- Approval/rejection logic fully preserved (rejection requires a reason shown to the seller).
-- No vendor history (per spec).
+### FAQ (`/faq`)
+- Searchable (matches question + answer text) with expandable answers.
+- Categories: General, Buying, Digital products, Selling, Safety and support — covering
+  all the required questions.
+- Each answer can link **Read More** to the relevant Help & Support section.
 
-### Product Listing
-- Tabs **All / Approved / Pending / Rejected / Archived / Removed / Featured**; search +
-  category + product-type filters. Product image, detailed inspection modal, View in Store.
-- Approved products: **Mark as Sold Out, Archive, Remove**.
-- **Featured is a toggle switch** (not a Feature button) that calls `feature`/`unfeature`
-  to correctly add/remove featured status. Featured tab shows reorder Up/Down controls.
-- Approval/rejection/editing/archiving/removal/featured logic preserved.
+### Contact (`/contact`)
+- No pre-existing Contact page existed. This page routes users to the **real** support
+  channels (the report feature on listings, seller WhatsApp, admin support) and links to
+  Help & Support and FAQ. No contact details were invented.
 
-### Categories
-- Accordion layout with counts. Expanding a category shows **approved products only**
-  (`view=approved&category=...`) — pending/rejected/archived/removed do not appear.
-- Same product management UI/actions inside the expanded category.
+### Terms of Use (`/terms`) & Privacy Policy (`/privacy`)
+- Separate, readable legal pages (not part of the guide).
+- **Privacy Policy** reflects the actual project: FUSTECHHub OAuth identity (sub/email/name,
+  tokens not stored), hashed passwords and session tokens, email verification, seller &
+  listing data, order data, reports, image uploads, Resend emails, Cloudinary, Turso,
+  Cloudflare; no payment data (the Marketplace doesn't process payments); no data selling.
+  Unconfirmed operational details (exact retention periods, formal security audit, data
+  access/deletion procedures) are explicitly flagged **"For review"** rather than invented.
 
-### Pickup Locations
-- Add Location form/modal preserved. Campus selection is a **dropdown restricted to exactly
-  FUSTECH Epe / LASU Epe / YABATECH / LASUED**, used throughout.
-- Location cards with Edit / Remove / Turn on-off. Remove is refused while listings still
-  use the location (backend guard).
+### Footer redesign (`src/components/Chrome.tsx`)
+- Compact, app-style footer: small typography, subtle top border, minimal padding,
+  horizontal link layout that wraps on mobile.
+- Links: **FAQ · Contact · Help & Support · Terms of Use · Privacy Policy**.
+- Visible disclaimer beneath: *"FUSTECHHub Marketplace is an independent student marketplace
+  and is not officially affiliated with FUSTECH or LASU."*
+- No large columns or graphic sections. The mobile bottom navigation is untouched.
 
-### Orders
-- Tabs **All / Waiting for Payment / Link Expired / Paid / Completed**; All shows every order.
-- Order Workspace modal: product image, type, buyer name/phone, seller name/phone, pickup or
-  digital delivery, payment status, order timeline.
-- Full workflow preserved: order creation (Waiting for Payment), seller email notification,
-  admin inspection, seller marks Paid, **7-day payment-confirmation link expiry**, admin
-  issues a replacement link (`renew-link`), all status transitions/permissions. No new payment
-  gateway.
+### Contextual help icons
+A reusable `HelpIcon` (question-mark link) was added and placed on real surfaces, each
+linking to the most relevant section:
+- Buyer order page header → `buyer-order-placement`
+- Order payment status → `buyer-payment` (buyer) / `seller-payment-confirmation` (seller)
+- Order delivery/pickup → `buyer-delivery` / `seller-order-fulfilment`
+- Digital access link areas → `buyer-digital-access` / `digital-products`
+- Seller "Mark as Paid" / "Mark as Delivered" → `seller-payment-confirmation` / `seller-order-fulfilment`
+- Seller listing form → `seller-listing-approval`
+- Report a product → `reporting-a-seller` + `prohibited-products`
 
-### Reports & Moderation
-- Report cards with reason, evidence, reporter, date. Review modal inspects the reported
-  product and details.
-- Actions: **Dismiss**, **Warn Seller**, **Hide Product** — all wired to the existing
-  `/api/admin/reports/:id/action` endpoint.
-- **Warn Seller** (user-approved): emails the seller a moderation warning (optional note),
-  records an audit-log entry, and marks the report `actioned` (same status path as Hide).
-  End-to-end, not a stub.
+All are real anchor links (`/help-support#<section>`), keyboard accessible, bookmarkable.
 
-### Settings
-- Account info card, Change Password (current / new / confirm), Sign Out. Existing
-  `/api/admin/change-password` preserved. No unrelated settings added.
+### Favicon & PWA
+- Generated favicon sizes from the **existing** `public/logo.png` (no new logo): 16, 32,
+  48 px PNGs, an 180px apple-touch-icon, and 192/512 PWA icons.
+- Added `<link rel="icon">`, `apple-touch-icon`, and `<link rel="manifest">` to
+  `index.html`, plus a new `public/manifest.webmanifest` (theme/background colours and
+  icons). The main logo and branding are unchanged.
 
-### Responsive
-- Desktop: persistent left sidebar. Mobile/tablet: hamburger opens a sidebar **drawer**;
-  **no horizontal top nav**. Page margins, card grids, and modals are responsive; modals
-  scroll on small screens.
+## Files changed (27)
 
-## Verification performed
+**New:** `src/components/HelpIcon.tsx`, `Accordion.tsx`, `HelpParts.tsx`, `HelpNav.tsx`,
+`LegalLayout.tsx`, `src/lib/helpSections.ts`, `useHelpScroll.ts`,
+`src/pages/HelpSupportPage.tsx`, `FaqPage.tsx`, `ContactPage.tsx`, `TermsPage.tsx`,
+`PrivacyPage.tsx`, `public/manifest.webmanifest`, `public/favicon-*.png`,
+`public/apple-touch-icon.png`, `public/pwa-*.png`.
 
-- `tsc -p tsconfig.app.json --noEmit` — clean
-- `tsc -p tsconfig.worker.json --noEmit` — clean
-- `vitest run` — **162/162 tests pass** (20 files)
-- `vite build` — clean (83 modules, production bundle produced)
-- Static serve of `dist` — HTTP 200, correct app title
+**Modified:** `src/App.tsx` (routes + imports), `src/components/Chrome.tsx` (footer),
+`src/components/OrderDetails.tsx`, `src/pages/OrdersPage.tsx`, `SellerOrderPage.tsx`,
+`NewListingPage.tsx`, `ReportListing.tsx` (contextual help icons), `index.html`
+(favicon refs).
 
-## Notes / limitations
+## Verification
 
-- The Stitch mockup's location "Optional Description" field was not added: the
-  `pickup_locations` table has no description column, and adding one would require a
-  migration (avoided per constraints). Campus + Location Name are stored as before.
-- Vendor "View Store" links to the existing `/stores/:slug` storefront route; product
-  "View in Store" links to the existing `/listing/:id` route.
-- Overview stat values and the Recent Activities feed come from live backend queries — no
-  hardcoded/dummy numbers.
+- `tsc` (app + worker) — clean
+- `vitest` — 162/162 pass
+- `vite build` — clean (95 modules); new routes and content confirmed in the bundle
+- Static serve — root, favicons, and manifest all return HTTP 200
+
+## Apply on your machine
+
+1. Extract the ZIP to a folder named `fustech-help-support`.
+2. In PowerShell:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "C:\Users\HomePC\Downloads\fustech-help-support\apply-help-support.ps1"
+   ```
+3. Verify and deploy: `pnpm typecheck && pnpm test && pnpm build` then `pnpm deploy`.
+
+## Testing checklist (run after deploy)
+
+- Footer links (FAQ, Contact, Help & Support, Terms, Privacy)
+- Help & Support sidebar + mobile dropdown navigation
+- FAQ search and expand
+- Section anchor navigation + highlight (e.g. `/help-support#buyer-payment`)
+- Question-mark help icons on order/listing/report pages
+- Direct links with section IDs after refresh
+- Mobile layout and bottom navigation
+- Terms and Privacy routes
+- Existing buying/selling flows unaffected

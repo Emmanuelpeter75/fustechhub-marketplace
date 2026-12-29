@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { postJson } from '../lib/api';
+import { HelpIcon } from '../components/HelpIcon';
 import { useSession } from '../lib/session';
 
 const REASONS = [
@@ -43,9 +44,10 @@ export default function ReportListing({ listingId }: { listingId: string }) {
 
   return (
     <div className="card space-y-3 p-4">
-      <p className="text-sm font-semibold">Report this product</p>
-      <label className="block text-sm">
+      <p className="flex items-center gap-1 text-sm font-semibold">Report this product<HelpIcon to="reporting-a-seller" label="How reporting works" /></p>
+      <label className="flex items-center gap-1 block text-sm">
         Reason
+        <HelpIcon to="prohibited-products" label="Prohibited products and rules" />
         <select className="field mt-1" value={reason} onChange={(e) => setReason(e.target.value)} required>
           <option value="" disabled>Choose a reason</option>
           {REASONS.map((r) => <option key={r} value={r}>{r}</option>)}

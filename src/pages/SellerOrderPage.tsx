@@ -1,3 +1,4 @@
+import { HelpIcon } from '../components/HelpIcon';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { postJson } from '../lib/api';
@@ -81,7 +82,7 @@ export default function SellerOrderPage() {
     <div className="mx-auto max-w-md space-y-6">
       <header>
         <p className="font-mono text-xs text-on-surface-variant">{order.reference}</p>
-        <h1 className="font-headline text-[22px] font-semibold">{order.listingTitle}</h1>
+        <h1 className="flex items-center gap-2 font-headline text-[22px] font-semibold">{order.listingTitle}<HelpIcon to="seller-order-fulfilment" label="Seller order workflow" /></h1>
       </header>
       <dl className="card space-y-2 p-5 text-sm">
         <div className="flex justify-between"><dt className="text-on-surface-variant">Price</dt><dd className="font-semibold">₦{order.price.toLocaleString('en-US')}</dd></div>
@@ -91,8 +92,8 @@ export default function SellerOrderPage() {
       </dl>
       {order.stockWarning && <p role="alert" className="rounded-md bg-error-container p-3 text-sm text-[#93000A]">This item may be out of stock. Check before you confirm.</p>}
       <p className="text-sm">Status: <strong>{order.status === 'sent' ? 'Waiting for payment' : order.status === 'marked_paid' ? 'Paid' : order.status === 'handed_over' ? 'Delivered' : order.status === 'access_released' ? 'Payment Approved' : order.status === 'completed' ? 'Completed' : 'Cancelled'}</strong></p>
-      {order.status === 'sent' && <button type="button" className="btn-primary w-full" onClick={() => step('mark-paid')}>Mark as paid</button>}
-      {order.status === 'marked_paid' && order.listingType === 'physical' && <button type="button" className="btn-primary w-full" onClick={() => step('handed-over')}>Mark as delivered</button>}
+      {order.status === 'sent' && <button type="button" className="btn-primary w-full">Mark as paid<HelpIcon to="seller-payment-confirmation" label="When to mark paid" className="!ml-auto" /></button>}
+      {order.status === 'marked_paid' && order.listingType === 'physical' && <button type="button" className="btn-primary w-full">Mark as delivered<HelpIcon to="seller-order-fulfilment" label="Order fulfilment help" className="!ml-auto" /></button>}
       {order.status === 'sent' && order.listingType !== 'physical' && <p className="text-xs text-on-surface-variant">Approving the payment releases the buyer's access link — no delivery needed.</p>}
       {!paid && <p className="text-xs text-on-surface-variant">Mark the order as paid only after you have received payment.</p>}
       {message && <p role="status" className="rounded-md bg-sky-tint p-3 text-sm">{message}</p>}

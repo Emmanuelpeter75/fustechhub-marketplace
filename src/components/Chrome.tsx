@@ -125,13 +125,31 @@ function BottomNav() {
 }
 
 function Footer() {
+  const links = [
+    { to: '/faq', label: 'FAQ' },
+    { to: '/contact', label: 'Contact' },
+    { to: '/help-support', label: 'Help & Support' },
+    { to: '/terms', label: 'Terms of Use' },
+    { to: '/privacy', label: 'Privacy Policy' },
+  ];
   return (
-    <footer className="mt-12 border-t border-outline-variant bg-surface-lowest">
-      <div className="mx-auto max-w-7xl space-y-2 px-5 py-8 text-sm text-on-surface-variant md:px-8">
-        <p>
-          FUSTECHHub is an independent digital platform for students of the Federal University of Science and Technology, Epe (FUSTECH). It is not an official university website.
+    <footer className="border-t border-outline-variant bg-surface-lowest">
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-5 text-on-surface-variant md:px-8">
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium">
+          {links.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="text-on-surface-variant transition-colors duration-[120ms] hover:text-electric-blue"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="max-w-3xl text-[11px] leading-relaxed text-on-surface-variant">
+          FUSTECHHub Marketplace is an independent student marketplace and is not officially affiliated with
+          FUSTECH or LASU.
         </p>
-        <p>Orders are arranged directly with sellers on WhatsApp. FUSTECHHub does not process payments.</p>
       </div>
     </footer>
   );
