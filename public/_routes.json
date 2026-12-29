@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "include": [
+    "/auth/*",
+    "/api/*"
+  ],
+  "exclude": []
+}

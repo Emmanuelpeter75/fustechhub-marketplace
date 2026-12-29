@@ -1,0 +1,8 @@
+# Copy to .dev.vars and fill in. Never commit .dev.vars.
+# Generate SESSION_SECRET with: openssl rand -base64 32
+SESSION_SECRET=replace-with-a-long-random-value
+# Enables the dev-only /auth/* test routes. Must NOT be set in production.
+DEV_AUTH_TEST=1
+
+# Resend API key. Replace the placeholder with your real key.
+RESEND_API_KEY=re_replace_with_your_key

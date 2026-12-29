@@ -1,0 +1,331 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { CATEGORIES, TYPE_LABELS, type ListingType } from '../data/catalog';
+import { ErrorBlock, LoadingBlock, SkeletonRowList } from '../components/DataState';
+import { useToast } from '../components/Toast';
+import { useApi, postJson } from '../lib/api';
+import { useSession } from '../lib/session';
+
+interface Location {
+  id: string;
+  campus: string;
+  name: string;
+}
+
+interface MyListing {
+  id: string;
+  title: string;
+  type: string;
+  price: number;
+  status: string;
+  rejectionReason: string | null;
+}
+
+// The listing detail returned by GET /api/seller/listings/:id, used to pre-fill the edit form.
+interface EditListing {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+  price: number;
+  categorySlug: string | null;
+  pickupLocationId: string | null;
+  condition: string | null;
+  stock: number | null;
+  accessLink: string | null;
+  instructor: string | null;
+  format: string | null;
+  outline: string[];
+  photoIds: string[];
+}
+
+const MAX_PHOTOS = 3;
+
+// Seller listing form. Physical products need a pickup location and a category.
+// Digital products and courses need a private access link. New listings wait for admin approval;
+// edits take effect right away. Supports both creating (/sell/listing/new) and editing
+// (/sell/listing/edit/:id). The product type cannot be changed when editing.
+export default function NewListingPage() {
+  const { loading, session } = useSession();
+  const { toast, toasts } = useToast();
+  const params = useParams<{ id?: string }>();
+  const editId = params?.id ?? null;
+
+  const locations = useApi<{ locations: Location[] }>(session?.vendor?.status === 'approved' ? '/api/seller/pickup-locations' : null);
+  const mine = useApi<{ listings: MyListing[] }>(session?.vendor?.status === 'approved' ? '/api/seller/listings' : null);
+  const edit = useApi<{ listing: EditListing }>(editId ? `/api/seller/listings/${encodeURIComponent(editId)}` : null);
+
+  const [type, setType] = useState<ListingType>('physical');
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [price, setPrice] = useState('');
+  const [category, setCategory] = useState('');
+  const [pickupLocationId, setPickupLocationId] = useState('');
+  const [condition, setCondition] = useState<'New' | 'Used'>('New');
+  const [stock, setStock] = useState('1');
+  const [accessLink, setAccessLink] = useState('');
+  const [instructor, setInstructor] = useState('');
+  const [format, setFormat] = useState('');
+  const [outline, setOutline] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [existingPhotoIds, setExistingPhotoIds] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Pre-fill the form when the listing to edit loads.
+  useEffect(() => {
+    const l = edit.data?.listing;
+    if (!l) return;
+    setType(l.type as ListingType);
+    setTitle(l.title);
+    setDescription(l.description);
+    setPrice(String(l.price));
+    setCategory(l.categorySlug ?? '');
+    setPickupLocationId(l.pickupLocationId ?? '');
+    setCondition((l.condition ?? 'New') as 'New' | 'Used');
+    setStock(l.stock !== null ? String(l.stock) : '1');
+    setAccessLink(l.accessLink ?? '');
+    setInstructor(l.instructor ?? '');
+    setFormat(l.format ?? '');
+    setOutline((l.outline ?? []).join('\n'));
+    setExistingPhotoIds(l.photoIds);
+    setFiles([]);
+  }, [edit.data]);
+
+  if (loading) return <LoadingBlock />;
+  if (!session || !session.vendor) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 text-center">
+        <p className="text-on-surface-variant">Sign in as a seller to add products.</p>
+        <Link to="/login/seller" className="btn-primary">Sign in</Link>
+      </div>
+    );
+  }
+  if (session.vendor.status !== 'approved') {
+    return (
+      <div className="mx-auto max-w-md space-y-4 text-center">
+        <p className="text-on-surface-variant">You can add products once your store is approved.</p>
+        <Link to="/dashboard" className="btn-secondary">Back to dashboard</Link>
+      </div>
+    );
+  }
+
+  if (editId) {
+    if (edit.loading) return <LoadingBlock label="Loading listing…" />;
+    if (edit.notFound) {
+      return (
+        <div className="mx-auto max-w-md space-y-4 text-center">
+          <p className="text-on-surface-variant">That product could not be found.</p>
+          <Link to="/dashboard" className="btn-secondary">Back to dashboard</Link>
+        </div>
+      );
+    }
+    if (edit.error && !edit.data) return <ErrorBlock />;
+  }
+
+  const isBusiness = session.vendor.kind === 'business';
+  const availableTypes: ListingType[] = isBusiness ? ['physical'] : ['physical', 'digital', 'course'];
+
+  async function uploadPhotos(): Promise<string[]> {
+    const photoIds: string[] = [];
+    for (const file of files) {
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/api/seller/photos', { method: 'POST', body: form });
+      const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      if (!res.ok || !json.id) throw new Error(json.error ?? 'A photo could not be uploaded.');
+      photoIds.push(json.id);
+    }
+    return photoIds;
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const priceNum = Number(price);
+    if (!price || Number.isNaN(priceNum) || priceNum < 100 || priceNum > 5_000_000) {
+      return setError('Enter a price in naira between 100 and 5,000,000.');
+    }
+
+    // Validate photo count up front, so we don't start "uploading" then fail on the count.
+    if (!editId && (files.length < 1 || files.length > MAX_PHOTOS)) {
+      return setError('Add 1 to 3 photos.');
+    }
+
+    // Disable the button and show feedback for the whole process (upload + save).
+    setBusy(true);
+    try {
+      // New listings require 1 to 3 photos. Edits keep the existing photos unless new ones are
+      // uploaded, in which case the new set replaces them.
+      let photoIds: string[];
+      if (editId) {
+        photoIds = files.length > 0 ? await uploadPhotos() : existingPhotoIds;
+      } else {
+        photoIds = await uploadPhotos();
+      }
+
+      const url = editId ? `/api/seller/listings/${encodeURIComponent(editId)}` : '/api/seller/listings';
+      const res = await postJson(url, {
+        type, title, description, price: priceNum, categorySlug: category, pickupLocationId,
+        condition, stock: Number(stock), accessLink, instructor, format,
+        outline: type === 'course' ? outline.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,
+        photoIds,
+      });
+      if (res.status === 401) {
+        toast('Your session has expired. Please sign in again.', 'error');
+        window.location.href = '/login/seller';
+        return;
+      }
+      if (!res.ok) throw new Error(res.data.error ?? 'The listing could not be saved.');
+      if (editId) {
+        toast('Changes saved. They are live immediately.');
+      } else {
+        toast('Listing sent for admin approval. It goes public once approved.');
+        setTitle(''); setDescription(''); setPrice(''); setAccessLink(''); setInstructor(''); setFiles([]);
+      }
+      mine.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const isEdit = Boolean(editId);
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <header>
+        <h1 className="font-headline text-[26px] font-semibold md:text-[32px]">{isEdit ? 'Edit product' : 'Add a product'}</h1>
+        {isEdit && (
+          <Link to="/dashboard" className="mt-1 inline-block text-sm font-semibold text-electric-blue">Back to dashboard</Link>
+        )}
+      </header>
+      {toasts}
+      {error && <p role="alert" className="rounded-md bg-error-container p-3 text-sm text-[#93000A]">{error}</p>}
+
+      <form onSubmit={submit} className="card space-y-4 p-6">
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-semibold">Product type</legend>
+          <div className="flex flex-wrap gap-2">
+            {availableTypes.map((t) => (
+              <label
+                key={t}
+                className={`chip cursor-pointer ${isEdit ? 'pointer-events-none opacity-60' : ''} ${type === t ? 'chip-active' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="type"
+                  value={t}
+                  checked={type === t}
+                  onChange={() => setType(t)}
+                  disabled={isEdit}
+                  className="sr-only"
+                />
+                {TYPE_LABELS[t]}
+              </label>
+            ))}
+          </div>
+          {isEdit && <p className="text-xs text-on-surface-variant">The product type can't be changed. Create a new listing to switch type.</p>}
+        </fieldset>
+
+        <label className="block text-sm font-semibold">Title<input className="field mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
+        <label className="block text-sm font-semibold">Description<textarea className="field mt-1" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} required /></label>
+        <label className="block text-sm font-semibold">Price (₦)<input type="number" min={100} className="field mt-1" value={price} onChange={(e) => setPrice(e.target.value)} required /></label>
+
+        {type === 'physical' && (
+          <>
+            <label className="block text-sm font-semibold">
+              Category
+              <select className="field mt-1" value={category} onChange={(e) => setCategory(e.target.value)} required>
+                <option value="" disabled>Choose a category</option>
+                {CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">
+              Pickup location
+              <select className="field mt-1" value={pickupLocationId} onChange={(e) => setPickupLocationId(e.target.value)} required>
+                <option value="" disabled>Choose where buyers collect it</option>
+                {(locations.data?.locations ?? []).map((l) => <option key={l.id} value={l.id}>{l.campus}: {l.name}</option>)}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm font-semibold">
+                Condition
+                <select className="field mt-1" value={condition} onChange={(e) => setCondition(e.target.value as 'New' | 'Used')}>
+                  <option value="New">New</option>
+                  <option value="Used">Used</option>
+                </select>
+              </label>
+              <label className="block text-sm font-semibold">Stock<input type="number" min={0} className="field mt-1" value={stock} onChange={(e) => setStock(e.target.value)} required /></label>
+            </div>
+          </>
+        )}
+
+        {type !== 'physical' && (
+          <label className="block text-sm font-semibold">
+            Private access link (Google Drive or course link)
+            <input type="url" className="field mt-1" value={accessLink} onChange={(e) => setAccessLink(e.target.value)} required />
+            <span className="mt-1 block text-xs font-normal text-on-surface-variant">Kept private. Buyers receive it after you mark their order as paid.</span>
+          </label>
+        )}
+        {type === 'digital' && (
+          <label className="block text-sm font-semibold">
+            File format
+            <input className="field mt-1" placeholder="e.g. PDF, ZIP, MP4" value={format} onChange={(e) => setFormat(e.target.value)} />
+            <span className="mt-1 block text-xs font-normal text-on-surface-variant">Optional. Helps buyers know what they are getting.</span>
+          </label>
+        )}
+        {type === 'course' && (
+          <>
+            <label className="block text-sm font-semibold">Instructor<input className="field mt-1" value={instructor} onChange={(e) => setInstructor(e.target.value)} /></label>
+            <label className="block text-sm font-semibold">
+              Course outline
+              <textarea
+                className="field mt-1"
+                rows={4}
+                placeholder={'One topic per line, e.g.\nIntroduction\nCore concepts\nPractice exercises'}
+                value={outline}
+                onChange={(e) => setOutline(e.target.value)}
+              />
+              <span className="mt-1 block text-xs font-normal text-on-surface-variant">One topic per line, up to 12 items. Shown on the listing page.</span>
+            </label>
+          </>
+        )}
+
+        <label className="block text-sm font-semibold">
+          {isEdit ? 'Replace photos' : `Photos (1 to ${MAX_PHOTOS})`}
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="field mt-1" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, MAX_PHOTOS))} />
+        </label>
+        {files.length > 0 && <p className="text-xs text-on-surface-variant">{files.length} of {MAX_PHOTOS} selected</p>}
+        {isEdit && existingPhotoIds.length > 0 && files.length === 0 && (
+          <p className="text-xs text-on-surface-variant">{existingPhotoIds.length} existing photo(s) are kept. Upload new ones to replace them.</p>
+        )}
+
+        <button type="submit" className="btn-primary w-full" disabled={busy}>
+          {busy ? (isEdit ? 'Saving…' : 'Submitting…') : (isEdit ? 'Save changes' : 'Send for approval')}
+        </button>
+      </form>
+
+      <section className="space-y-3">
+        <h2 className="font-headline text-[20px] font-semibold">My products</h2>
+        {mine.loading && <SkeletonRowList count={3} />}
+        {mine.error && <ErrorBlock />}
+        {(mine.data?.listings ?? []).length === 0 && !mine.loading && <p className="text-on-surface-variant">No products yet.</p>}
+        <ul className="space-y-3">
+          {(mine.data?.listings ?? []).map((l) => (
+            <li key={l.id} className="card flex flex-wrap items-center justify-between gap-2 p-4">
+              <div>
+                <p className="font-semibold">{l.title}</p>
+                <p className="text-sm text-on-surface-variant">{TYPE_LABELS[l.type as ListingType]}</p>
+                {l.rejectionReason && <p className="text-sm text-error">Reason: {l.rejectionReason}</p>}
+              </div>
+              <span className="rounded-full bg-sky-tint px-3 py-1 text-xs font-semibold capitalize">{l.status}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
