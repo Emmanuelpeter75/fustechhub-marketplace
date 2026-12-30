@@ -29,6 +29,7 @@ interface EditListing {
   title: string;
   description: string;
   price: number;
+  slashPrice: number | null;
   categorySlug: string | null;
   pickupLocationId: string | null;
   condition: string | null;
@@ -60,6 +61,7 @@ export default function NewListingPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [slashPrice, setSlashPrice] = useState('');
   const [category, setCategory] = useState('');
   const [pickupLocationId, setPickupLocationId] = useState('');
   const [condition, setCondition] = useState<'New' | 'Used'>('New');
@@ -81,6 +83,7 @@ export default function NewListingPage() {
     setTitle(l.title);
     setDescription(l.description);
     setPrice(String(l.price));
+    setSlashPrice(l.slashPrice != null ? String(l.slashPrice) : '');
     setCategory(l.categorySlug ?? '');
     setPickupLocationId(l.pickupLocationId ?? '');
     setCondition((l.condition ?? 'New') as 'New' | 'Used');
@@ -149,6 +152,18 @@ export default function NewListingPage() {
       return setError('Enter a price in naira between 100 and 5,000,000.');
     }
 
+    // Slash price is optional. When provided, it must be a valid number higher than the selling price.
+    let slashPriceNum: number | undefined;
+    if (slashPrice.trim() !== '') {
+      slashPriceNum = Number(slashPrice);
+      if (Number.isNaN(slashPriceNum) || slashPriceNum < 1 || slashPriceNum > 10_000_000) {
+        return setError('Slash price must be between 1 and 10,000,000 naira.');
+      }
+      if (slashPriceNum <= priceNum) {
+        return setError('Slash price must be higher than the selling price.');
+      }
+    }
+
     // Validate photo count up front, so we don't start "uploading" then fail on the count.
     if (!editId && (files.length < 1 || files.length > MAX_PHOTOS)) {
       return setError('Add 1 to 3 photos.');
@@ -171,7 +186,7 @@ export default function NewListingPage() {
       // "Other". Stock is no longer collected, so it is not sent.
       const savedFormat = type === 'digital' ? (fileType === 'Other' ? format : fileType) : format;
       const res = await postJson(url, {
-        type, title, description, price: priceNum, categorySlug: category, pickupLocationId,
+        type, title, description, price: priceNum, slashPrice: slashPriceNum, categorySlug: category, pickupLocationId,
         condition, accessLink, instructor, format: savedFormat,
         outline: type === 'course' ? outline.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,
         photoIds,
@@ -187,7 +202,7 @@ export default function NewListingPage() {
         toast('Changes saved. The product is back in the admin review queue and will go public once approved.', 'success');
       } else {
         toast('Listing sent for admin approval. It goes public once approved.');
-        setTitle(''); setDescription(''); setPrice(''); setAccessLink(''); setInstructor(''); setFiles([]);
+        setTitle(''); setDescription(''); setPrice(''); setSlashPrice(''); setAccessLink(''); setInstructor(''); setFiles([]);
       }
       mine.reload();
     } catch (err) {
@@ -238,6 +253,10 @@ export default function NewListingPage() {
         <label className="block text-sm font-semibold">{type === 'physical' ? 'Product Name' : 'Title'}<input className="field mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
         <label className="block text-sm font-semibold">Description<textarea className="field mt-1" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} required /></label>
         <label className="block text-sm font-semibold">Price (₦)<input type="number" min={100} className="field mt-1" value={price} onChange={(e) => setPrice(e.target.value)} required /></label>
+        <label className="block text-sm font-semibold">Slash Price (₦) <span className="font-normal text-on-surface-variant">(optional)</span>
+          <input type="number" min={1} className="field mt-1" value={slashPrice} onChange={(e) => setSlashPrice(e.target.value)} placeholder="Original price (must be higher than selling price)" />
+          <span className="mt-1 block text-xs font-normal text-on-surface-variant">Shown with a strikethrough to display a discount. Leave blank if not discounted.</span>
+        </label>
 
         {type === 'physical' && (
           <>

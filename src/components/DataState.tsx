@@ -1,3 +1,5 @@
+import { ErrorPage } from './ErrorPage';
+
 // Loading and error placeholders. Loading uses shimmer skeletons that mimic the shape of the
 // content being fetched, rather than literal "Loading..." text.
 
@@ -141,11 +143,10 @@ export function SkeletonDetail() {
   );
 }
 
-// Shown when the API is loading, or when it can't be reached.
+// Shown when the API is loading, or when it can't be reached. Uses the global
+// ErrorPage so the experience is consistent across the app.
 export function ErrorBlock() {
   return (
-    <p role="alert" className="card p-6 text-center text-on-surface-variant">
-      We couldn't load this right now. Please try again in a moment.
-    </p>
+    <ErrorPage variant="server" message="We couldn't load this right now. Please try again in a moment." />
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { LoadingBlock } from '../components/DataState';
 import { Icon } from '../components/Icon';
+import { ConsentCheckbox } from '../components/ConsentCheckbox';
 import { postJson } from '../lib/api';
 import { useSession } from '../lib/session';
 import { isValidNigerianWhatsApp } from '../lib/whatsapp';
@@ -14,6 +15,8 @@ export default function StudentRegisterPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [consentError, setConsentError] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   // Not signed in: start the FUSTECHHub sign-in with a seller intent, then come back here.
   useEffect(() => {
@@ -33,8 +36,9 @@ export default function StudentRegisterPage() {
     if (!isValidNigerianWhatsApp(whatsapp)) {
       return setError('Enter a valid Nigerian WhatsApp number (e.g. 0803 000 0000 or +2348030000000).');
     }
-    if (f.get('agreed') !== 'true') {
-      return setError('Please agree to the Selling Guidelines to continue.');
+    if (!agreed) {
+      setConsentError(true);
+      return;
     }
     setBusy(true);
     const res = await postJson('/api/seller/student-application', {
@@ -70,10 +74,7 @@ export default function StudentRegisterPage() {
         <label className="block text-sm font-semibold">Business location (school / campus)<input name="location" className="field mt-1" placeholder="e.g. LASU — 7 block chemistry laboratory" required /></label>
         <label className="block text-sm font-semibold">WhatsApp number<input type="tel" name="whatsapp" className="field mt-1" placeholder="0803 000 0000" required /></label>
 
-        <label className="flex items-start gap-2 text-sm text-on-surface-variant">
-          <input type="checkbox" name="agreed" value="true" className="mt-0.5" />
-          <span>I agree to the FUSTECHHub Selling Guidelines and confirm the details above are correct.</span>
-        </label>
+        <ConsentCheckbox checked={agreed} onChange={setAgreed} error={consentError} context="seller" />
 
         {error && <p role="alert" className="rounded-md bg-error-container p-3 text-sm text-[#93000A]">{error}</p>}
 

@@ -34,14 +34,14 @@ const good = {
 
 describe('FUSTECH student accounts', () => {
   it('creates a buyer account on first sign-in', async () => {
-    const id = await upsertFustechStudent(db, { sub: 'fh-1', email: 'stu1@fustech.edu.ng', name: 'Ada Stu' });
+    const id = await upsertFustechStudent(db, { sub: 'fh-1', email: 'stu1@fustech.edu.ng', name: 'Ada Stu', agreed: true });
     const { rows } = await client.execute({ sql: 'SELECT role, fustech_sub FROM users WHERE id = ?', args: [id] });
     expect(String(rows[0].role)).toBe('buyer');
     expect(String(rows[0].fustech_sub)).toBe('fh-1');
   });
 
   it('updates the same account on later sign-ins instead of duplicating it', async () => {
-    const first = await upsertFustechStudent(db, { sub: 'fh-1', email: 'stu1@fustech.edu.ng', name: 'Ada Stu' });
+    const first = await upsertFustechStudent(db, { sub: 'fh-1', email: 'stu1@fustech.edu.ng', name: 'Ada Stu', agreed: true });
     const again = await upsertFustechStudent(db, { sub: 'fh-1', email: 'stu1@fustech.edu.ng', name: 'Ada S.' });
     expect(again).toBe(first);
     const { rows } = await client.execute({ sql: 'SELECT COUNT(*) AS n FROM users WHERE fustech_sub = ?', args: ['fh-1'] });
@@ -50,14 +50,14 @@ describe('FUSTECH student accounts', () => {
 
   it('refuses an email already used by another account', async () => {
     await expect(
-      upsertFustechStudent(db, { sub: 'fh-other', email: 'stu1@fustech.edu.ng', name: 'Someone' }),
+      upsertFustechStudent(db, { sub: 'fh-other', email: 'stu1@fustech.edu.ng', name: 'Someone', agreed: true }),
     ).rejects.toThrow('already used');
   });
 });
 
 describe('sessions', () => {
   it('a new session identifies the user, and sign-out ends it', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-2', email: 'stu2@fustech.edu.ng', name: 'Bayo' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-2', email: 'stu2@fustech.edu.ng', name: 'Bayo', agreed: true });
     const { token } = await createSession(db, userId, 60_000);
     expect((await currentUser(db, token))?.id).toBe(userId);
     await signOut(db, token);
@@ -65,20 +65,20 @@ describe('sessions', () => {
   });
 
   it('an expired session is refused', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-3', email: 'stu3@fustech.edu.ng', name: 'Chidi' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-3', email: 'stu3@fustech.edu.ng', name: 'Chidi', agreed: true });
     const { token } = await createSession(db, userId, -1000);
     expect(await currentUser(db, token)).toBeNull();
   });
 
   it('stores only a hash of the token', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-4', email: 'stu4@fustech.edu.ng', name: 'Dayo' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-4', email: 'stu4@fustech.edu.ng', name: 'Dayo', agreed: true });
     const { token } = await createSession(db, userId, 60_000);
     const { rows } = await client.execute('SELECT token_hash FROM sessions');
     expect(rows.map((r) => String(r.token_hash))).not.toContain(token);
   });
 
   it('reports whether the account is linked to FUSTECHHub', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-5', email: 'stu5@fustech.edu.ng', name: 'Ebun' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-5', email: 'stu5@fustech.edu.ng', name: 'Ebun', agreed: true });
     const { token } = await createSession(db, userId, 60_000);
     expect((await currentUser(db, token))?.fustechLinked).toBe(true);
   });
@@ -86,7 +86,7 @@ describe('sessions', () => {
 
 describe('student seller application', () => {
   it('a FUSTECH student can apply, which creates an approved store (no admin approval)', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-10', email: 'seller10@fustech.edu.ng', name: 'Femi' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-10', email: 'seller10@fustech.edu.ng', name: 'Femi', agreed: true });
     const result = (await applyAsStudentSeller(db, userId, good)) as Extract<ApplyResult, { ok: true }>;
     expect(result.ok).toBe(true);
     const { token } = await createSession(db, userId, 60_000);
@@ -95,20 +95,20 @@ describe('student seller application', () => {
   });
 
   it('nobody can apply twice', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-11', email: 'seller11@fustech.edu.ng', name: 'Gbenga' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-11', email: 'seller11@fustech.edu.ng', name: 'Gbenga', agreed: true });
     await applyAsStudentSeller(db, userId, good);
     const again = await applyAsStudentSeller(db, userId, good);
     expect(again).toMatchObject({ ok: false, status: 409 });
   });
 
   it('requires the guidelines to be accepted', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-12', email: 'seller12@fustech.edu.ng', name: 'Hadiza' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-12', email: 'seller12@fustech.edu.ng', name: 'Hadiza', agreed: true });
     const result = await applyAsStudentSeller(db, userId, { ...good, agreed: false });
     expect(result).toMatchObject({ ok: false, status: 400 });
   });
 
   it('rejects an invalid WhatsApp number', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-13', email: 'seller13@fustech.edu.ng', name: 'Ife' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-13', email: 'seller13@fustech.edu.ng', name: 'Ife', agreed: true });
     const result = await applyAsStudentSeller(db, userId, { ...good, whatsapp: '12345' });
     expect(result).toMatchObject({ ok: false, status: 400 });
   });
@@ -120,7 +120,7 @@ describe('student seller application', () => {
   });
 
   it('an approved student store shows on the public site, a non-approved one does not', async () => {
-    const userId = await upsertFustechStudent(db, { sub: 'fh-14', email: 'seller14@fustech.edu.ng', name: 'Ibrahim' });
+    const userId = await upsertFustechStudent(db, { sub: 'fh-14', email: 'seller14@fustech.edu.ng', name: 'Ibrahim', agreed: true });
     await applyAsStudentSeller(db, userId, { ...good, businessName: 'Visible Store' });
     // The auto-approved student store is visible.
     const visible = await client.execute({

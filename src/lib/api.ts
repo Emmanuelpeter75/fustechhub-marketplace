@@ -12,6 +12,7 @@ export interface ApiListing {
   id: string;
   title: string;
   price: number;
+  slashPrice: number | null;
   type: 'physical' | 'digital' | 'course';
   categorySlug: string | null;
   description: string;

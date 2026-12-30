@@ -32,6 +32,7 @@ export interface PublicListing {
   id: string;
   title: string;
   price: number;
+  slashPrice: number | null;
   type: ListingType;
   categorySlug: string | null;
   description: string;
@@ -108,6 +109,7 @@ function toListing(r: Row, imagePaths: string[]): PublicListing {
     id: String(r.id),
     title: String(r.title),
     price: Number(r.price),
+    slashPrice: r.slash_price_naira === null || r.slash_price_naira === undefined ? null : Number(r.slash_price_naira),
     type: r.type as ListingType,
     categorySlug: str(r.category_slug),
     description: String(r.description),
@@ -124,7 +126,7 @@ function toListing(r: Row, imagePaths: string[]): PublicListing {
 
 // Columns and joins shared by every public listing query. The status filters are the public rule.
 const BASE_SELECT = `
-  SELECT l.id, l.title, l.price_naira AS price, l.type, l.category_slug, l.description,
+  SELECT l.id, l.title, l.price_naira AS price, l.slash_price_naira, l.type, l.category_slug, l.description,
          l.sold_out, l.created_at, l.featured, l.featured_order, l.condition, l.stock,
          v.slug AS vendor_slug, v.store_name AS vendor_name, v.kind AS vendor_kind, v.verified AS vendor_verified,
          v.whatsapp, v.location

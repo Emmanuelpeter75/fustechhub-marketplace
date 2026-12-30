@@ -22,12 +22,16 @@ export default function AuthCallbackPage() {
         const { identity, role } = await handleCallback();
 
         // Ask the server to create/update the user and start a session.
+        // For new account creation, forward the consent flag stored by the login page.
+        const agreed = sessionStorage.getItem('fth_oauth_agreed') === 'true';
+        sessionStorage.removeItem('fth_oauth_agreed');
         const res = await postJson<{ ok?: boolean; error?: string }>(
           '/api/auth/oauth-callback',
           {
             sub: identity.sub,
             email: identity.email,
             name: identity.name,
+            agreed,
             ...(role ? { role } : {}),
           },
         );

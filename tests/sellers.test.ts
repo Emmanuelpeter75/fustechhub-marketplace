@@ -27,6 +27,7 @@ const vendor = {
   whatsapp: '0803 000 0000',
   email: 'owner@techpoint.example',
   password: 'correct horse battery',
+  agreed: true,
 };
 
 // Runs the full two-step sign-up: Step 1 account + verify, then Step 2 business profile.

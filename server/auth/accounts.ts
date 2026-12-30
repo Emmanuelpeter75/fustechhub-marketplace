@@ -77,9 +77,11 @@ export async function signOut(db: DbLike, token: string): Promise<void> {
 }
 
 // Creates or updates the buyer account for a FUSTECHHub user. Their password never reaches us.
+// Consent (Terms, Privacy, Rules) is required only when creating a new account, not for
+// returning users who are simply signing in again.
 export async function upsertFustechStudent(
   db: DbLike,
-  p: { sub: string; email: string; name: string },
+  p: { sub: string; email: string; name: string; agreed?: boolean },
 ): Promise<string> {
   const { rows } = await db.execute({ sql: 'SELECT id FROM users WHERE fustech_sub = ?', args: [p.sub] });
   if (rows[0]) {
@@ -92,6 +94,9 @@ export async function upsertFustechStudent(
   const taken = await db.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: [p.email] });
   if (taken.rows[0]) {
     throw new AccountError('This email is already used by another FUSTECHHub Marketplace account. Contact the FUSTECHHub team.');
+  }
+  if (p.agreed !== true) {
+    throw new AccountError('Please accept the Terms of Use, Privacy Policy and Marketplace Rules to continue.');
   }
   const id = crypto.randomUUID();
   // FUSTECHHub already confirmed this identity, so the email is verified from the start.
@@ -137,7 +142,7 @@ export async function applyAsStudentSeller(db: DbLike, userId: string, input: un
   if (location.length > 120) return fail(400, 'Business location must be 120 characters or fewer.');
   if (!/^(\+?234|0)\d{9,10}$/.test(whatsapp)) return fail(400, 'Enter a valid Nigerian WhatsApp number, for example 0803 000 0000.');
   if (description.length > 500) return fail(400, 'Description must be 500 characters or fewer.');
-  if (body.agreed !== true) return fail(400, 'Please agree to the Selling Guidelines.');
+  if (body.agreed !== true) return fail(400, 'Please accept the Terms of Use, Privacy Policy and Marketplace Rules to continue.');
 
   const slug = storeSlug(businessName);
   await db.execute({

@@ -10,6 +10,7 @@ export interface SellerListing {
   title: string;
   type: string;
   price: number;
+  slashPrice: number | null;
   status: string;
   rejectionReason: string | null;
   soldOut: boolean;
@@ -32,6 +33,7 @@ export async function createListing(
   const title = str(b.title).trim();
   const description = str(b.description).trim();
   const price = asInt(b.price);
+  const slashPrice = b.slashPrice !== undefined && b.slashPrice !== null && b.slashPrice !== '' ? asInt(b.slashPrice) : null;
   const photoIds = Array.isArray(b.photoIds) ? b.photoIds.map(str) : [];
 
   if (type !== 'physical' && type !== 'digital' && type !== 'course') return { ok: false, status: 400, message: 'Choose a product type.' };
@@ -39,6 +41,8 @@ export async function createListing(
   if (title.length < 3 || title.length > 120) return { ok: false, status: 400, message: 'Title must be 3 to 120 characters.' };
   if (description.length < 10 || description.length > 2000) return { ok: false, status: 400, message: 'Description must be 10 to 2000 characters.' };
   if (price === null || price < 100 || price > 5_000_000) return { ok: false, status: 400, message: 'Enter a price in naira between 100 and 5,000,000.' };
+  if (slashPrice !== null && (slashPrice < 1 || slashPrice > 10_000_000)) return { ok: false, status: 400, message: 'Slash price must be between 1 and 10,000,000 naira.' };
+  if (slashPrice !== null && slashPrice <= price) return { ok: false, status: 400, message: 'Slash price must be higher than the selling price.' };
   if (photoIds.length < 1 || photoIds.length > 3) return { ok: false, status: 400, message: 'Add 1 to 3 photos.' };
 
   // Every photo must be one this seller uploaded.
@@ -71,16 +75,16 @@ export async function createListing(
     if (stock !== null && (stock < 0 || stock > 9999)) return { ok: false, status: 400, message: 'Stock quantity must be between 0 and 9999.' };
 
     statements.push({
-      sql: `INSERT INTO listings (id, vendor_id, type, category_slug, title, description, price_naira, status, condition, stock, pickup_location_id)
-            VALUES (?, ?, 'physical', ?, ?, ?, ?, 'pending', ?, ?, ?)`,
-      args: [listingId, seller.vendorId, categorySlug, title, description, price, condition, stock, pickupId],
+      sql: `INSERT INTO listings (id, vendor_id, type, category_slug, title, description, price_naira, slash_price_naira, status, condition, stock, pickup_location_id)
+            VALUES (?, ?, 'physical', ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      args: [listingId, seller.vendorId, categorySlug, title, description, price, slashPrice, condition, stock, pickupId],
     });
   } else {
     const link = str(b.accessLink).trim();
     if (!/^https:\/\/\S{4,}$/.test(link)) return { ok: false, status: 400, message: 'Enter the private access link (it must start with https://).' };
     statements.push({
-      sql: `INSERT INTO listings (id, vendor_id, type, title, description, price_naira, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
-      args: [listingId, seller.vendorId, type, title, description, price],
+      sql: `INSERT INTO listings (id, vendor_id, type, title, description, price_naira, slash_price_naira, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      args: [listingId, seller.vendorId, type, title, description, price, slashPrice],
     });
     if (type === 'digital') {
       statements.push({ sql: 'INSERT INTO listing_digital (listing_id, access_link, format) VALUES (?, ?, ?)', args: [listingId, link, str(b.format) || null] });
@@ -103,7 +107,7 @@ export async function createListing(
 
 export async function listSellerListings(db: DbLike, vendorId: string): Promise<SellerListing[]> {
   const { rows } = await db.execute({
-    sql: `SELECT id, title, type, price_naira, status, rejection_reason, sold_out, created_at
+    sql: `SELECT id, title, type, price_naira, slash_price_naira, status, rejection_reason, sold_out, created_at
           FROM listings WHERE vendor_id = ? AND status != 'removed' ORDER BY created_at DESC LIMIT 200`,
     args: [vendorId],
   });
@@ -112,6 +116,7 @@ export async function listSellerListings(db: DbLike, vendorId: string): Promise<
     title: str(r.title),
     type: str(r.type),
     price: Number(r.price_naira),
+    slashPrice: r.slash_price_naira === null || r.slash_price_naira === undefined ? null : Number(r.slash_price_naira),
     status: str(r.status),
     rejectionReason: str(r.rejection_reason) || null,
     soldOut: Number(r.sold_out) === 1,
@@ -125,6 +130,7 @@ export interface SellerListingDetail {
   title: string;
   description: string;
   price: number;
+  slashPrice: number | null;
   categorySlug: string | null;
   pickupLocationId: string | null;
   condition: string | null;
@@ -140,7 +146,7 @@ export interface SellerListingDetail {
 // The private access link is only ever shown to the seller who owns it.
 export async function getSellerListing(db: DbLike, vendorId: string, listingId: string): Promise<SellerListingDetail | null> {
   const { rows } = await db.execute({
-    sql: `SELECT id, type, title, description, price_naira, category_slug, pickup_location_id, condition, stock
+    sql: `SELECT id, type, title, description, price_naira, slash_price_naira, category_slug, pickup_location_id, condition, stock
           FROM listings WHERE id = ? AND vendor_id = ? AND status != 'removed'`,
     args: [listingId, vendorId],
   });
@@ -177,6 +183,7 @@ export async function getSellerListing(db: DbLike, vendorId: string, listingId: 
     title: str(r.title),
     description: str(r.description),
     price: Number(r.price_naira),
+    slashPrice: r.slash_price_naira === null || r.slash_price_naira === undefined ? null : Number(r.slash_price_naira),
     categorySlug: str(r.category_slug) || null,
     pickupLocationId: str(r.pickup_location_id) || null,
     condition: str(r.condition) || null,
@@ -209,12 +216,15 @@ export async function updateListing(
   const title = str(b.title).trim();
   const description = str(b.description).trim();
   const price = asInt(b.price);
+  const slashPrice = b.slashPrice !== undefined && b.slashPrice !== null && b.slashPrice !== '' ? asInt(b.slashPrice) : null;
   const photoIdsProvided = Array.isArray(b.photoIds);
   const photoIds = photoIdsProvided ? (b.photoIds as unknown[]).map(str) : [];
 
   if (title.length < 3 || title.length > 120) return { ok: false, status: 400, message: 'Title must be 3 to 120 characters.' };
   if (description.length < 10 || description.length > 2000) return { ok: false, status: 400, message: 'Description must be 10 to 2000 characters.' };
   if (price === null || price < 100 || price > 5_000_000) return { ok: false, status: 400, message: 'Enter a price in naira between 100 and 5,000,000.' };
+  if (slashPrice !== null && (slashPrice < 1 || slashPrice > 10_000_000)) return { ok: false, status: 400, message: 'Slash price must be between 1 and 10,000,000 naira.' };
+  if (slashPrice !== null && slashPrice <= price) return { ok: false, status: 400, message: 'Slash price must be higher than the selling price.' };
   if (photoIdsProvided && (photoIds.length < 1 || photoIds.length > 3)) return { ok: false, status: 400, message: 'Keep 1 to 3 photos.' };
 
   if (photoIdsProvided) {
@@ -247,21 +257,21 @@ export async function updateListing(
       const stock = asInt(b.stock);
       if (stock === null || stock < 0 || stock > 9999) return { ok: false, status: 400, message: 'Stock quantity must be between 0 and 9999.' };
       statements.push({
-        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, category_slug = ?, condition = ?, stock = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
-        args: [title, description, price, categorySlug, condition, stock, pickupId, listingId],
+        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, slash_price_naira = ?, category_slug = ?, condition = ?, stock = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
+        args: [title, description, price, slashPrice, categorySlug, condition, stock, pickupId, listingId],
       });
     } else {
       statements.push({
-        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, category_slug = ?, condition = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
-        args: [title, description, price, categorySlug, condition, pickupId, listingId],
+        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, slash_price_naira = ?, category_slug = ?, condition = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
+        args: [title, description, price, slashPrice, categorySlug, condition, pickupId, listingId],
       });
     }
   } else {
     const link = str(b.accessLink).trim();
     if (!/^https:\/\/\S{4,}$/.test(link)) return { ok: false, status: 400, message: 'Enter the private access link (it must start with https://).' };
     statements.push({
-      sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, updated_at = datetime('now') WHERE id = ?`,
-      args: [title, description, price, listingId],
+      sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, slash_price_naira = ?, updated_at = datetime('now') WHERE id = ?`,
+      args: [title, description, price, slashPrice, listingId],
     });
     if (type === 'digital') {
       statements.push({ sql: 'UPDATE listing_digital SET access_link = ?, format = ? WHERE listing_id = ?', args: [link, str(b.format) || null, listingId] });

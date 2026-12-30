@@ -39,7 +39,12 @@ export function ListingCard({ listing }: { listing: ApiListing }) {
           {listing.description && (
             <p className="line-clamp-2 h-9 text-xs leading-normal text-on-surface-variant">{listing.description}</p>
           )}
-          <p className="mt-auto font-semibold tabular-nums text-electric-blue">{formatNaira(listing.price)}</p>
+          <div className="mt-auto flex items-center gap-2">
+            {listing.slashPrice != null && (
+              <span className="text-sm text-on-surface-variant line-through tabular-nums">{formatNaira(listing.slashPrice)}</span>
+            )}
+            <span className="font-semibold tabular-nums text-electric-blue">{formatNaira(listing.price)}</span>
+          </div>
         </div>
       </Link>
       <WishlistButton listingId={listing.id} className="absolute right-3 top-3" />

@@ -29,6 +29,7 @@ export async function registerBusinessAccount(
   if (ownerName.length < 2 || ownerName.length > 80) return { ok: false, status: 400, message: 'Full name must be 2 to 80 characters.' };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, status: 400, message: 'Enter a valid email address.' };
   if (password.length < 8 || password.length > 128) return { ok: false, status: 400, message: 'Password must be 8 to 128 characters.' };
+  if (b.agreed !== true) return { ok: false, status: 400, message: 'Please accept the Terms of Use, Privacy Policy and Marketplace Rules to continue.' };
 
   // An email already registered as a business account means the user should sign in, not re-register.
   const { rows: taken } = await db.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: [email] });
@@ -48,7 +49,8 @@ export async function registerBusinessAccount(
 
 // Step 2 of business vendor sign-up: complete the business profile for an already-verified account.
 // Creates the vendor row (status pending) and the business profile. The account keeps the same auth
-// identity across both steps. Only an approved vendor (set later by an admin) gets vendor privileges.
+// identity across both steps. The owner's name was collected in Step 1 and is read from the
+// authenticated user record here — it is not re-submitted in Step 2.
 export async function completeBusinessProfile(
   db: DbLike,
   userId: string,
@@ -56,7 +58,6 @@ export async function completeBusinessProfile(
 ): Promise<{ ok: true; vendorId: string } | Fail> {
   const b = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const businessName = str(b.businessName).trim();
-  const ownerName = str(b.ownerName).trim();
   const location = str(b.location).trim();
   const category = str(b.category).trim();
   const whatsapp = str(b.whatsapp).replace(/[\s()-]/g, '');
@@ -69,6 +70,7 @@ export async function completeBusinessProfile(
   });
   if (!user[0]) return { ok: false, status: 404, message: 'Account not found.' };
   if (!user[0].email_verified_at) return { ok: false, status: 403, message: 'Verify your email before completing your business profile.' };
+  const ownerName = str(user[0].name);
   const { rows: existing } = await db.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [userId] });
   if (existing[0]) return { ok: false, status: 409, message: 'A vendor profile already exists for this account.' };
 

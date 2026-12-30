@@ -43,7 +43,7 @@ export default function VendorDashboardPage() {
             Your email is verified. Add your business details to submit your application for review.
             Business vendors sell physical products only.
           </p>
-          <BusinessProfileForm />
+          <BusinessProfileForm ownerName={session?.name ?? ''} />
         </div>
       )}
 
@@ -69,7 +69,9 @@ export default function VendorDashboardPage() {
 
 // Step 2 form: collects the business details for a verified business vendor who has no vendor
 // row yet. Posts to /api/vendor/business-profile and shows the resulting pending status.
-function BusinessProfileForm() {
+// The owner's name is shown for reference only — it was collected in Step 1 and the server
+// reads it from the authenticated account, so it is not submitted in this form.
+function BusinessProfileForm({ ownerName }: { ownerName: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -82,9 +84,10 @@ function BusinessProfileForm() {
       return setError('Enter a valid Nigerian WhatsApp number (e.g. 0803 000 0000 or +2348030000000).');
     }
     setBusy(true);
+    // The owner's name was collected in Step 1 and saved to the account. The server
+    // reads it from the authenticated user, so we don't send it again here.
     const res = await postJson('/api/vendor/business-profile', {
       businessName: f.get('business'),
-      ownerName: f.get('owner'),
       location: f.get('location'),
       category: f.get('category'),
       whatsapp: f.get('whatsapp'),
@@ -109,7 +112,7 @@ function BusinessProfileForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <label className="block text-sm font-semibold">Business or store name<input name="business" className="field mt-1" required /></label>
-      <label className="block text-sm font-semibold">Owner name<input name="owner" className="field mt-1" required /></label>
+      <p className="text-xs text-on-surface-variant">Owner name: {ownerName || '—'} (collected in Step 1)</p>
       <label className="block text-sm font-semibold">Business location (address)<input name="location" className="field mt-1" placeholder="e.g. Shop 14, Junction Plaza, Epe" required /></label>
       <label className="block text-sm font-semibold">
         Line of business

@@ -53,7 +53,7 @@ export function registerAccountRoutes(app: Hono<{ Bindings: Env }>) {
   app.post('/api/auth/oauth-callback', async (c) => {
     try {
       const body = (await c.req.json().catch(() => null)) as
-        | { sub?: string; email?: string; name?: string; role?: 'seller' }
+        | { sub?: string; email?: string; name?: string; agreed?: boolean; role?: 'seller' }
         | null;
       if (!body || !body.sub || !body.email) {
         return c.json({ error: 'Missing required identity fields.' }, 400);
@@ -66,6 +66,7 @@ export function registerAccountRoutes(app: Hono<{ Bindings: Env }>) {
         sub: body.sub,
         email: body.email,
         name: body.name ?? '',
+        agreed: body.agreed,
       });
 
       if (existing.rows.length === 0) {

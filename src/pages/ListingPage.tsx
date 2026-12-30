@@ -68,7 +68,12 @@ export default function ListingPage() {
             <VendorBadge vendor={listing.vendor} />
           </div>
           <h1 className="font-headline text-[26px] font-semibold leading-tight md:text-[32px]">{listing.title}</h1>
-          <p className="font-headline text-[28px] font-bold tabular-nums text-electric-blue">{formatNaira(listing.price)}</p>
+          <div className="flex items-baseline gap-2">
+            {listing.slashPrice != null && (
+              <span className="font-headline text-[22px] font-medium text-on-surface-variant line-through tabular-nums">{formatNaira(listing.slashPrice)}</span>
+            )}
+            <span className="font-headline text-[28px] font-bold tabular-nums text-electric-blue">{formatNaira(listing.price)}</span>
+          </div>
 
           {listing.type === 'physical' && listing.condition && (
             <p className="text-sm text-on-surface-variant">Condition: {listing.condition}.</p>

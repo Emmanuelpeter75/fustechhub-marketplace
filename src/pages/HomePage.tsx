@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { SellCTA } from '../components/SellCTA';
 import { ListingCarousel } from '../components/ListingCarousel';
-import { ListingCard } from '../components/ListingCard';
 import { ErrorBlock } from '../components/DataState';
 import { CATEGORIES, FEATURED_HOME_LIMIT } from '../data/catalog';
 import { useApi, type ApiListing } from '../lib/api';
@@ -14,12 +13,12 @@ export default function HomePage() {
   const [q, setQ] = useState('');
 
   const featuredReq = useApi<{ listings: ApiListing[] }>('/api/listings/featured');
-  const foodReq = useApi<{ listings: ApiListing[] }>('/api/listings?cat=food&limit=4');
-  const digitalReq = useApi<{ listings: ApiListing[] }>('/api/listings?type=digital&limit=4');
-  const courseReq = useApi<{ listings: ApiListing[] }>('/api/listings?type=course&limit=4');
+  const physicalReq = useApi<{ listings: ApiListing[] }>('/api/listings?type=physical&limit=8');
+  const digitalReq = useApi<{ listings: ApiListing[] }>('/api/listings?type=digital&limit=8');
+  const courseReq = useApi<{ listings: ApiListing[] }>('/api/listings?type=course&limit=8');
 
   const featured = (featuredReq.data?.listings ?? []).slice(0, FEATURED_HOME_LIMIT);
-  const food = foodReq.data?.listings ?? [];
+  const physical = physicalReq.data?.listings ?? [];
   const digital = digitalReq.data?.listings ?? [];
   const courses = courseReq.data?.listings ?? [];
 
@@ -80,16 +79,19 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Section 1 — Featured Products */}
       {featuredReq.loading || featuredReq.error ? (
         featuredReq.error ? <ErrorBlock /> : null
       ) : featured.length > 0 ? (
         <ListingCarousel id="featured" title="Featured" description="Top picks from FUSTECH student stores and verified campus partners." viewAllHref="/featured" listings={featured} />
       ) : null}
 
-      {food.length > 0 && (
-        <ListingCarousel id="food" title="Food & Grocery" description="Freshly made meals, snacks and groceries from campus sellers." viewAllHref="/shop?cat=food" listings={food} />
+      {/* Section 2 — Physical Products */}
+      {physicalReq.loading ? null : physical.length > 0 && (
+        <ListingCarousel id="physical" title="Physical Products" description="Products and food from campus sellers, all in one place." viewAllHref="/shop?type=physical" listings={physical} />
       )}
 
+      {/* Section 3 — Sellers on FUSTECHHub */}
       <section aria-labelledby="sellers" className="space-y-4">
         <h2 id="sellers" className="section-title">Sellers on FUSTECHHub</h2>
         <div className="grid gap-4 md:grid-cols-2">
@@ -110,27 +112,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {digital.length > 0 && (
-        <section aria-labelledby="digital" className="space-y-4">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <h2 id="digital" className="section-title mb-1">Digital Products</h2>
-              <p className="text-on-surface-variant">Downloadable study guides and templates from student creators.</p>
-            </div>
-            <Link to="/shop?type=digital" className="shrink-0 text-sm font-semibold text-electric-blue">View all</Link>
-          </div>
-          {/* Responsive grid: one clean full-width card per row on the smallest phones
-              (no horizontal cutoff, no cramping), two on small tablets, four on desktop
-              — matching the carousel's desktop grid. */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {digital.map((l) => (
-              <ListingCard key={l.id} listing={l} />
-            ))}
-          </div>
-        </section>
+      {/* Section 4 — Digital Products (carousel, same card size as physical) */}
+      {digitalReq.loading ? null : digital.length > 0 && (
+        <ListingCarousel id="digital" title="Digital Products" description="Downloadable study guides, templates and resources from student creators." viewAllHref="/shop?type=digital" listings={digital} />
       )}
 
-      {courses.length > 0 && (
+      {/* Section 5 — Online Courses */}
+      {courseReq.loading ? null : courses.length > 0 && (
         <ListingCarousel id="courses" title="Online Courses" description="Practical skill courses from student creators." viewAllHref="/shop?type=course" listings={courses} />
       )}
     </div>
