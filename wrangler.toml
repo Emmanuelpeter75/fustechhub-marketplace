@@ -11,6 +11,7 @@ directory = "dist"
 # Serve index.html for any path that has no matching static file, so the React Router
 # client-side routes (/admin, /account, /student/register, /shop, ...) load the SPA.
 # Without this, those routes would 404 instead of rendering the app.
+binding = "ASSETS"
 not_found_handling = "single-page-application"
 
 # Public values only. Secrets go in .dev.vars locally and in Cloudflare Settings in production.
@@ -20,3 +21,4 @@ OAUTH_ISSUER_BASE = "https://pcqghwkofiajfnigiyrv.supabase.co/auth/v1"
 EMAIL_FROM = "FUSTECHHub Marketplace <noreply@fustechhub.com.ng>"
 SUPPORT_EMAIL = "kelechipeter37@gmail.com"
 SUPPORT_WHATSAPP = "09047068918"
+ADMIN_NOTIFY_EMAIL = "admin@fustechhub.com.ng"
