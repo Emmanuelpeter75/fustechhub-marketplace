@@ -493,7 +493,7 @@ export default function HelpSupportPage() {
               id="complaints-and-support"
               eyebrow="Get help"
               heading="Complaints, Disputes & Support"
-              icon="life_support"
+              icon="support_agent"
               highlight={highlightId === 'complaints-and-support'}
               intro="If something goes wrong, here is how to get help and what to expect."
             >

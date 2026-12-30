@@ -119,9 +119,10 @@ export default function HomePage() {
             </div>
             <Link to="/shop?type=digital" className="shrink-0 text-sm font-semibold text-electric-blue">View all</Link>
           </div>
-          {/* Responsive grid: 2 columns on mobile (cards fully visible, no horizontal
-              cutoff), 3 on tablet, 4 on desktop — matching the carousel's desktop grid. */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+          {/* Responsive grid: one clean full-width card per row on the smallest phones
+              (no horizontal cutoff, no cramping), two on small tablets, four on desktop
+              — matching the carousel's desktop grid. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {digital.map((l) => (
               <ListingCard key={l.id} listing={l} />
             ))}
