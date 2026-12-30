@@ -1,6 +1,6 @@
 import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Icon } from './Icon';
 import { isSeller, useSession } from '../lib/session';
 
@@ -17,6 +17,7 @@ function SiteHeader() {
   const navigate = useNavigate();
   const { session } = useSession();
   const [q, setQ] = useState('');
+  const [logoFailed, setLogoFailed] = useState(false);
   const seller = isSeller(session);
   const profileTo = session ? '/account' : '/login';
   const profileLabel = session ? 'My account' : 'Sign in';
@@ -31,7 +32,11 @@ function SiteHeader() {
     <header className="sticky top-0 z-40 bg-hero-top text-white">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-3 md:gap-4 md:px-8">
         <Link to="/" className="flex shrink-0 items-center gap-2 font-headline text-[17px] font-semibold">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-electric-blue text-sm font-bold">FH</span>
+          {logoFailed ? (
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-electric-blue text-sm font-bold">FH</span>
+          ) : (
+            <img src="/logo.png" alt="FUSTECHHub Marketplace" width={32} height={32} className="h-8 w-8 rounded-lg object-contain" onError={() => setLogoFailed(true)} />
+          )}
           <span className="hidden sm:inline">FUSTECHHub Marketplace</span>
         </Link>
 
@@ -120,32 +125,41 @@ function BottomNav() {
 }
 
 function Footer() {
+  const links = [
+    { to: '/faq', label: 'FAQ' },
+    { to: '/contact', label: 'Contact' },
+    { to: '/help-support', label: 'Help & Support' },
+    { to: '/terms', label: 'Terms of Use' },
+    { to: '/privacy', label: 'Privacy Policy' },
+  ];
   return (
-    <footer className="mt-12 border-t border-outline-variant bg-surface-lowest">
-      <div className="mx-auto max-w-7xl space-y-2 px-5 py-8 text-sm text-on-surface-variant md:px-8">
-        <p>
-          FUSTECHHub is an independent digital platform for students of the Federal University of Science and Technology, Epe (FUSTECH). It is not an official university website.
+    <footer className="border-t border-outline-variant bg-surface-lowest">
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-5 text-on-surface-variant md:px-8">
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium">
+          {links.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="text-on-surface-variant transition-colors duration-[120ms] hover:text-electric-blue"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="max-w-3xl text-[11px] leading-relaxed text-on-surface-variant">
+          FUSTECHHub Marketplace is an independent student marketplace and is not officially affiliated with
+          FUSTECH or LASU.
         </p>
-        <p>Orders are arranged directly with sellers on WhatsApp. FUSTECHHub does not process payments.</p>
       </div>
     </footer>
   );
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
-  // The admin area has its own navigation, so the public header, footer and bottom bar are hidden there.
-  if (pathname.startsWith('/admin')) {
-    return (
-      <div className="min-h-dvh bg-light-surface">
-        <main>{children}</main>
-      </div>
-    );
-  }
   return (
-    <div className="min-h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      <main className="mx-auto max-w-7xl px-5 pb-28 pt-6 md:px-8 md:pb-16">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 pb-28 pt-6 md:px-8 md:pb-16">{children}</main>
       <Footer />
       <BottomNav />
     </div>
