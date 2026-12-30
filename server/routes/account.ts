@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Env } from '../env';
 import { createDb } from '../db/client';
 import type { DbLike } from '../catalog/queries';
-import { SESSION_LIFETIME_MS, applyAsStudentSeller, currentUser, signOut } from '../auth/accounts';
+import { AccountError, SESSION_LIFETIME_MS, applyAsStudentSeller, createSession, currentUser, signOut, upsertFustechStudent } from '../auth/accounts';
 import { alertAdmin } from '../email/admin-alerts';
 
 export const SESSION_COOKIE = 'fth_auth';
@@ -43,6 +43,49 @@ export function registerAccountRoutes(app: Hono<{ Bindings: Env }>) {
       deleteCookie(c, SESSION_COOKIE, { path: '/' });
       return c.json({ ok: true });
     } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
+
+  // Client-side OAuth callback. The browser exchanges the code at the Supabase
+  // token endpoint (PKCE flow), then posts the resulting identity here. This
+  // route creates/updates the user, creates a session, and sets the session cookie.
+  app.post('/api/auth/oauth-callback', async (c) => {
+    try {
+      const body = (await c.req.json().catch(() => null)) as
+        | { sub?: string; email?: string; name?: string; role?: 'seller' }
+        | null;
+      if (!body || !body.sub || !body.email) {
+        return c.json({ error: 'Missing required identity fields.' }, 400);
+      }
+
+      const dbc = db(c.env);
+      const existing = await dbc.execute({ sql: 'SELECT id FROM users WHERE fustech_sub = ?', args: [body.sub] });
+
+      const userId = await upsertFustechStudent(dbc, {
+        sub: body.sub,
+        email: body.email,
+        name: body.name ?? '',
+      });
+
+      if (existing.rows.length === 0) {
+        await alertAdmin(c.env, {
+          kind: 'account',
+          summary: body.name || body.email,
+          lines: [
+            ['Name', body.name || '-'],
+            ['Email', body.email],
+            ['Type', 'FUSTECH student (buyer account)'],
+          ],
+          reviewUrl: `${new URL(c.req.url).origin}/admin`,
+        });
+      }
+
+      const { token } = await createSession(dbc, userId, SESSION_LIFETIME_MS);
+      writeSessionCookie(c, token);
+      return c.json({ ok: true });
+    } catch (err) {
+      if (err instanceof AccountError) return c.json({ error: err.message }, 403);
       return c.json(UNAVAILABLE, 503);
     }
   });

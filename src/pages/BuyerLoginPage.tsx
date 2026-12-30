@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
+import { startOAuth } from '../lib/oauth';
 
 // Buying needs a FUSTECH student account, so buyers sign in with FUSTECHHub only.
 export default function BuyerLoginPage() {
@@ -18,7 +19,7 @@ export default function BuyerLoginPage() {
         type="button"
         className="btn-primary w-full"
         disabled={busy}
-        onClick={() => { setBusy(true); window.location.href = '/auth/login'; }}
+        onClick={() => { setBusy(true); startOAuth(); }}
       >
         {busy ? 'Signing in…' : 'Sign in with FUSTECHHub'}
       </button>

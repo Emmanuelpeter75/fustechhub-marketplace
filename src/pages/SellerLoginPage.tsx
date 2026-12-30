@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { postJson } from '../lib/api';
+import { startOAuth } from '../lib/oauth';
 
 // Sellers choose how they sell: as a FUSTECH student, or as a business vendor.
 export default function SellerLoginPage() {
@@ -64,7 +65,7 @@ export default function SellerLoginPage() {
             type="button"
             className="btn-primary w-full"
             disabled={busy}
-            onClick={() => { setBusy(true); window.location.href = '/auth/login?role=seller'; }}
+            onClick={() => { setBusy(true); startOAuth('seller'); }}
           >
             {busy ? 'Signing in…' : 'Sign in with FUSTECHHub'}
           </button>
