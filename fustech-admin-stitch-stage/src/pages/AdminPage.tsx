@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type React from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ErrorBlock, LoadingBlock, SkeletonRowList, SkeletonStatGrid } from '../components/DataState';
 import { useToast } from '../components/Toast';
