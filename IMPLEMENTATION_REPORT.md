@@ -1,144 +1,77 @@
-# FUSTECHHub Marketplace — Help & Support System
+# FUSTECHHub Marketplace — Issues 1–11 Implementation Report
 
-A complete, integrated Help & Support system, buyer/seller guides, Marketplace User
-Agreement, FAQ, Terms of Use, Privacy Policy, a redesigned compact footer, and a favicon
-built from the existing logo. Everything is wired into the existing project — no standalone
-demo, no invented contact details or guarantees.
+Complete updated project delivered as **`fustech-marketplace-issues1-11.zip`** (157 files).
+Stack: React + Vite SPA, Hono on Cloudflare Pages Functions/Workers, Turso SQLite, Cloudinary, Resend.
 
-## New routes
+## Verification results
+- **Type checks:** `tsc -p tsconfig.app.json --noEmit` ✅ and `tsc -p tsconfig.worker.json --noEmit` ✅
+- **Tests:** `vitest run` → **170/170 passing** (20 test files)
+- **Build:** `vite build` ✅ (97 modules, no errors)
 
-| Route | Page |
-|-------|------|
-| `/help-support` | Central Help & Support page (8 sections, sidebar + mobile dropdown, scroll-spy, hash navigation) |
-| `/faq` | Searchable, expandable FAQ with categories and Read More links |
-| `/contact` | Honest contact page using the real support channels |
-| `/terms` | Terms of Use |
-| `/privacy` | Privacy Policy (grounded in the actual data practices) |
+## Issues implemented
 
-## What was built
+### 1. Admin header redesign (`src/pages/AdminPage.tsx`)
+Replaced the constrained hamburger box with a full-width, sticky mobile header. The hamburger is now a larger prominent `h-11 w-11` button at the top-left, paired with the brand. Removed the inline Store link and extra profile sections from this header (they live in the drawer). Desktop sidebar and mobile slide-over drawer + all nav functionality preserved.
 
-### Help & Support page (`/help-support`)
-- Clean, app-like interface with 8 sections, each with a stable kebab-case HTML id:
-  `marketplace-guide`, `buyer-guide`, `seller-guide`, `marketplace-rules`,
-  `user-agreement`, `orders-payments-delivery`, `digital-products`,
-  `complaints-and-support`.
-- **Desktop:** compact, sticky left sidebar listing all sections; highlights the active
-  section as you scroll; main content at a comfortable reading width.
-- **Mobile / PWA:** compact "Navigate to a section ▼" dropdown at the top that expands to
-  the full list, navigates and closes on selection, and indicates the current section. No
-  permanent sidebar, no bottom link list. Desktop sidebar and mobile dropdown share the
-  same section list and IDs (always in sync).
-- Sub-sections also carry stable ids (`buyer-order-placement`, `buyer-payment`,
-  `buyer-delivery`, `buyer-cancellation`, `buyer-digital-access`,
-  `seller-listing-approval`, `seller-responsibilities`, `seller-order-fulfilment`,
-  `seller-payment-confirmation`, `prohibited-products`, `reporting-a-seller`, etc.).
-- **Hash navigation:** clicking a section (sidebar, dropdown, or a contextual help link)
-  scrolls to it, briefly emphasizes it, offsets for the sticky header, preserves the URL
-  hash, works on refresh, and supports keyboard + back navigation.
+### 2. Student Seller badge (`src/components/ui.tsx`, `src/components/ListingCard.tsx`)
+Refined the compact `VendorBadge`: `shrink-0`, `whitespace-nowrap`, tighter padding (`px-1.5 py-[1px] text-[9px]`) so it sits cleanly in the fixed-height card row without overflow or overlap. Other seller-type badges and card design preserved.
 
-### Content (all grounded in the confirmed Marketplace workflow)
-- **Marketplace Guide** — what it does / who can use it / does vs does-not, plus the
-  confirmed facts (student focus, listing types, admin approval, WhatsApp, no payments,
-  no delivery, verified seller identity, digital links reviewed).
-- **Buyer Guide** — step-by-step order placement, payment, delivery/collection,
-  cancellation, and digital access.
-- **Seller Guide** — unified for Student Sellers and Business Vendors (with the
-  difference highlighted), listing approval, responsibilities, order workflow, payment
-  confirmation, and problems.
-- **Marketplace Rules & Safety** — prohibited products/practices and reporting & moderation
-  (no promise that every report leads to a ban/refund).
-- **Marketplace User Agreement** — responsibilities of buyers, student sellers and
-  business vendors; no invented guarantees.
-- **Orders, Payments & Delivery** — a dedicated does/does-not section making the
-  Marketplace's limits clear.
-- **Digital Products & Courses** — how access links are reviewed and auto-released.
-- **Complaints, Disputes & Support** — how to get help and what to expect.
+### 3. Business Vendor registration → two steps (`server/auth/sellers.ts`, `server/routes/sellers.ts`, `src/pages/VendorRegisterPage.tsx`, `src/pages/VendorDashboardPage.tsx`, `server/auth/login.ts`, `src/lib/session.ts`)
+- **Step 1** (`/vendor/register` → `POST /api/vendor/register`): Full Name, Email, Password, Confirm Password → creates the auth account only (role `business_vendor`, email verification hash). Sends the verification link. No vendor row → email verification grants no vendor privileges.
+- **Step 2** (`POST /api/vendor/business-profile`): after verification + sign-in, collects Business Name, Owner, Phone/WhatsApp, Address/Location, Category, Description → creates the vendor (status `pending`) + business profile. Same auth account across both steps; no duplicate accounts; no email re-request in Step 2. Progress persists (the account exists, user can log back in and continue).
+- Admin alert fires at Step 2 submission (not at email verification). Admin approve/reject via existing `decideVendor`. Only approved vendors get vendor privileges (enforced by `requireApprovedSeller`).
+- Login gate relaxed: a verified business vendor can sign in regardless of vendor status (needed to complete Step 2 / see status / resubmit); privileges still gated separately.
 
-### FAQ (`/faq`)
-- Searchable (matches question + answer text) with expandable answers.
-- Categories: General, Buying, Digital products, Selling, Safety and support — covering
-  all the required questions.
-- Each answer can link **Read More** to the relevant Help & Support section.
+### 4. Sell on FUSTECHHub CTA redirect (`src/components/SellCTA.tsx`, `src/pages/HomePage.tsx`)
+New `SellCTA` component resolves the destination from the real session/seller status: guest → `/login` (account-type chooser); signed-in student/buyer → `/student/register`; existing student seller → `/dashboard`; approved business vendor → `/dashboard`; pending business vendor → `/vendor`; rejected → `/vendor/register`. Replaces the hardcoded `/student/register` link.
 
-### Contact (`/contact`)
-- No pre-existing Contact page existed. This page routes users to the **real** support
-  channels (the report feature on listings, seller WhatsApp, admin support) and links to
-  Help & Support and FAQ. No contact details were invented.
+### 5. Admin Overview Recent Activity (`server/catalog/admin.ts`, `server/routes/sellers.ts`, `src/pages/AdminPage.tsx`, `migrations/0011_activity_history.sql`)
+- New `activity_hidden` table records which activity IDs an admin has hidden — deleting a history entry removes **only** the entry, never the underlying user/order/product.
+- `recentActivities` now accepts a `days` range and excludes hidden entries.
+- Overview UI: date-range selector (Last 7 Days / Last 30 Days), activities grouped by date (Today/Yesterday/dated), limited initial items per date (3), "Show more" per date, and a delete button per entry (calls `POST /api/admin/activities/:id/hide`). Registrations, seller applications, orders, product submissions/approvals all preserved.
 
-### Terms of Use (`/terms`) & Privacy Policy (`/privacy`)
-- Separate, readable legal pages (not part of the guide).
-- **Privacy Policy** reflects the actual project: FUSTECHHub OAuth identity (sub/email/name,
-  tokens not stored), hashed passwords and session tokens, email verification, seller &
-  listing data, order data, reports, image uploads, Resend emails, Cloudinary, Turso,
-  Cloudflare; no payment data (the Marketplace doesn't process payments); no data selling.
-  Unconfirmed operational details (exact retention periods, formal security audit, data
-  access/deletion procedures) are explicitly flagged **"For review"** rather than invented.
+### 6. Warn Seller email failure (`server/catalog/reports.ts`, `server/routes/reports.ts`, `server/email/notify.ts`, `src/pages/AdminPage.tsx`)
+**Root cause:** `warnReport` queried `v.email` from the `vendors` table, which has no `email` column (email lives on `users`), so the recipient was empty and the email never sent — yet the endpoint returned success.
+- Fixed the SQL to `JOIN users` (correct email retrieval).
+- `notify` now returns whether the provider accepted the send; `warnReport` returns `emailSent`; the route returns `{ ok, emailSent }`.
+- Frontend shows "Seller warning email sent." only when `emailSent` is true, otherwise an error pointing to `RESEND_API_KEY` / sender domain. Never shows success on provider failure.
+- Also fixed a pre-existing bug: `warnReport` referenced a non-existent `actioned_at` column.
 
-### Footer redesign (`src/components/Chrome.tsx`)
-- Compact, app-style footer: small typography, subtle top border, minimal padding,
-  horizontal link layout that wraps on mobile.
-- Links: **FAQ · Contact · Help & Support · Terms of Use · Privacy Policy**.
-- Visible disclaimer beneath: *"FUSTECHHub Marketplace is an independent student marketplace
-  and is not officially affiliated with FUSTECH or LASU."*
-- No large columns or graphic sections. The mobile bottom navigation is untouched.
+### 7. Contact page (`src/pages/ContactPage.tsx`, `server/routes/public.ts`, `server/env.ts`)
+Added a "Message Us on WhatsApp" button (opens `https://wa.me/<number>`) and a "Contact Us by Email" button (opens mail app pre-filled). Values come from `GET /api/config`, populated from `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` env vars. Until provided, clearly identifiable placeholders are shown with a note. All Marketplace Contact links already point to `/contact`.
 
-### Contextual help icons
-A reusable `HelpIcon` (question-mark link) was added and placed on real surfaces, each
-linking to the most relevant section:
-- Buyer order page header → `buyer-order-placement`
-- Order payment status → `buyer-payment` (buyer) / `seller-payment-confirmation` (seller)
-- Order delivery/pickup → `buyer-delivery` / `seller-order-fulfilment`
-- Digital access link areas → `buyer-digital-access` / `digital-products`
-- Seller "Mark as Paid" / "Mark as Delivered" → `seller-payment-confirmation` / `seller-order-fulfilment`
-- Seller listing form → `seller-listing-approval`
-- Report a product → `reporting-a-seller` + `prohibited-products`
+### 8. Product edit & re-approval (`server/catalog/listings.ts`, `server/routes/listings.ts`, `src/pages/NewListingPage.tsx`)
+**Root cause:** `updateListing` never set `status`, so edits kept the prior status.
+- `updateListing` now sets `status = 'pending'`, clears `reviewed_at`/`reviewed_by`, and preserves the rejection reason (so the seller can see what to correct). Edit route fires the same admin new-submission alert (marked "Returned to review after seller edit") and returns `{ ok, status: 'pending' }`.
+- Frontend toast now says the product is back in the admin review queue. Not publicly visible until re-approved.
 
-All are real anchor links (`/help-support#<section>`), keyboard accessible, bookmarkable.
+### 9. Order Tracking (`src/components/OrderTracking.tsx`, `src/components/OrderDetails.tsx`)
+- "Track Order" button on the buyer Order Details view reveals a tracking section that auto-loads from the order's real DB status (already loaded by the existing ownership-checked `GET /api/orders/:ref`).
+- Physical timeline: Order Placed → Waiting for Payment → Payment Confirmed → Awaiting Delivery/Collection → Delivered → Order Completed.
+- Digital/course timeline: Order Placed → Waiting for Payment → Payment Confirmed → Digital Access Available → Order Completed (no physical stages).
+- Current stage highlighted; completed checked; upcoming dimmed. Order reference is visible and copyable. Backend ownership checks already prevent ID/URL tampering. No public tracking page, no manual Order ID entry.
 
-### Favicon & PWA
-- Generated favicon sizes from the **existing** `public/logo.png` (no new logo): 16, 32,
-  48 px PNGs, an 180px apple-touch-icon, and 192/512 PWA icons.
-- Added `<link rel="icon">`, `apple-touch-icon`, and `<link rel="manifest">` to
-  `index.html`, plus a new `public/manifest.webmanifest` (theme/background colours and
-  icons). The main logo and branding are unchanged.
+### 10. Footer positioning (`src/components/Chrome.tsx`)
+Layout is now a flex column (`flex min-h-dvh flex-col`) with `main` as `flex-1`. Short pages push the footer to the bottom of the viewport; long pages place it after content. No overlap, no excessive fixed positioning.
 
-## Files changed (27)
+### 11. Product upload form + digital display (`server/catalog/listings.ts`, `src/pages/NewListingPage.tsx`, `server/catalog/queries.ts`, `src/lib/api.ts`, `src/pages/ListingPage.tsx`)
+- **A.** Physical: removed Unit/Quantity (Stock) field; label is now **Product Name** for physical (Title kept for digital/courses). Stock is now optional in the backend (preserved on edit when not sent) — existing records unaffected.
+- **B.** Digital file type: free-text → dropdown (PDF, MP4, ZIP, DOCX, Other); "Other" reveals a custom text field. Saved correctly in `listing_digital.format`.
+- **C.** Digital access link: added instruction text above the field ("Upload your digital product to Google Drive or another cloud storage service, then paste the shareable link here. Ensure buyers can access the file after purchase."). Works with Google Drive/Dropbox/OneDrive etc.
+- **D.** Digital product details page shows a file-type tag (actual saved type, supports custom "Other"); not on cards; handles missing type gracefully.
 
-**New:** `src/components/HelpIcon.tsx`, `Accordion.tsx`, `HelpParts.tsx`, `HelpNav.tsx`,
-`LegalLayout.tsx`, `src/lib/helpSections.ts`, `useHelpScroll.ts`,
-`src/pages/HelpSupportPage.tsx`, `FaqPage.tsx`, `ContactPage.tsx`, `TermsPage.tsx`,
-`PrivacyPage.tsx`, `public/manifest.webmanifest`, `public/favicon-*.png`,
-`public/apple-touch-icon.png`, `public/pwa-*.png`.
+## Migration files
+- **`migrations/0011_activity_history.sql`** — new `activity_hidden` table for Issue 5 history removal.
 
-**Modified:** `src/App.tsx` (routes + imports), `src/components/Chrome.tsx` (footer),
-`src/components/OrderDetails.tsx`, `src/pages/OrdersPage.tsx`, `SellerOrderPage.tsx`,
-`NewListingPage.tsx`, `ReportListing.tsx` (contextual help icons), `index.html`
-(favicon refs).
+## Env vars / config to provide
+| Variable | Where | Purpose |
+|---|---|---|
+| `RESEND_API_KEY` | secret (`.dev.vars` / Cloudflare Settings) | Resend email sending (Issue 6). Already required. |
+| `EMAIL_FROM` | `wrangler.toml` vars | Resend sender address. **Must use the correct Resend-verified domain.** Current value is `noreply@fustechhub.com.ng` — update to the verified sender domain. I did not invent a new address. |
+| `SUPPORT_WHATSAPP` | `wrangler.toml` vars / `.dev.vars` | WhatsApp support number for the Contact page (Issue 7). Unset → placeholder shown. |
+| `SUPPORT_EMAIL` | `wrangler.toml` vars / `.dev.vars` | Support email for the Contact page (Issue 7). Unset → placeholder shown. |
 
-## Verification
-
-- `tsc` (app + worker) — clean
-- `vitest` — 162/162 pass
-- `vite build` — clean (95 modules); new routes and content confirmed in the bundle
-- Static serve — root, favicons, and manifest all return HTTP 200
-
-## Apply on your machine
-
-1. Extract the ZIP to a folder named `fustech-help-support`.
-2. In PowerShell:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File "C:\Users\HomePC\Downloads\fustech-help-support\apply-help-support.ps1"
-   ```
-3. Verify and deploy: `pnpm typecheck && pnpm test && pnpm build` then `pnpm deploy`.
-
-## Testing checklist (run after deploy)
-
-- Footer links (FAQ, Contact, Help & Support, Terms, Privacy)
-- Help & Support sidebar + mobile dropdown navigation
-- FAQ search and expand
-- Section anchor navigation + highlight (e.g. `/help-support#buyer-payment`)
-- Question-mark help icons on order/listing/report pages
-- Direct links with section IDs after refresh
-- Mobile layout and bottom navigation
-- Terms and Privacy routes
-- Existing buying/selling flows unaffected
+## Manual configuration / live-credential notes
+- **Email sending (Issue 6):** The SQL/recipient/feedback bug is fixed and tested. Actual delivery requires a valid `RESEND_API_KEY` and a **verified sender domain** in Resend. I could not verify live delivery without credentials — set `EMAIL_FROM` to the verified domain and confirm in Resend.
+- **Contact buttons (Issue 7):** Set `SUPPORT_WHATSAPP` and `SUPPORT_EMAIL` to real values; until then the page shows clearly identifiable placeholders.
+- **Deploy:** run `pnpm install && pnpm build`, then `npx wrangler deploy` (Node ≥22 on your machine), add secrets, domain `market.fustechhub.com.ng`.

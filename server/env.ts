@@ -16,6 +16,10 @@ export interface Env {
   ADMIN_SETUP_TOKEN?: string;
   // Where admin alerts (such as seller link requests) are sent.
   ADMIN_NOTIFY_EMAIL?: string;
+  // Contact page support channels. Exposed publicly (no secrets). Leave unset to use
+  // clearly identifiable placeholders until the team provides real values.
+  SUPPORT_WHATSAPP?: string;
+  SUPPORT_EMAIL?: string;
   // Photo uploads (Cloudinary). The API secret is a secret.
   CLOUDINARY_CLOUD_NAME?: string;
   CLOUDINARY_API_KEY?: string;

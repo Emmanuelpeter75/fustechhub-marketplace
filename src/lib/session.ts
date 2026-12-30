@@ -37,7 +37,12 @@ export function useSession(): { loading: boolean; session: Session | null; reloa
     const u = req.data.user;
     const session: Session | null = u
       ? {
-          role: u.role === 'admin' ? 'admin' : u.vendor?.kind === 'business' ? 'vendor' : u.vendor?.kind === 'student' ? 'student' : 'buyer',
+          // Map the raw DB role. A business_vendor with no vendor row yet (Step 1 done, Step 2
+      // pending) is still a vendor account, not a buyer, so they can reach the dashboard.
+      role: u.role === 'admin' ? 'admin'
+        : u.role === 'business_vendor' ? 'vendor'
+        : u.role === 'student_vendor' ? 'student'
+        : 'buyer',
           name: u.name,
           email: u.email,
           vendor: u.vendor,

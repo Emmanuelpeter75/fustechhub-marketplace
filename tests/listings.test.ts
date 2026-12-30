@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createClient } from '@libsql/client';
 import type { DbLike } from '../server/catalog/queries';
-import { createListing, listSellerListings } from '../server/catalog/listings';
+import { createListing, listSellerListings, updateListing } from '../server/catalog/listings';
 import { addLocation, listLocations, setLocationActive } from '../server/catalog/locations';
 import { cloudinarySignature, photoProblem } from '../server/media/cloudinary';
 
@@ -134,6 +134,47 @@ describe('digital and course listings', () => {
     const mine = await listSellerListings(db, 'vs');
     expect(mine.length).toBeGreaterThan(0);
     expect(mine.every((l) => ['pending', 'approved', 'rejected', 'archived'].includes(l.status))).toBe(true);
+  });
+});
+
+describe('editing a listing (Issue 8)', () => {
+  it('editing an approved listing returns it to Pending Approval', async () => {
+    // Create and approve a listing first.
+    const r = await createListing(db, seller('vs', 'student', 'stu'), {
+      type: 'digital', title: 'Editable Notes', description: 'Notes to be edited later.', price: 1500,
+      accessLink: 'https://drive.google.com/file/d/edit1', photoIds: ['ph1'],
+    });
+    if (!r.ok) throw new Error('setup failed');
+    await client.execute("UPDATE listings SET status = 'approved', reviewed_at = datetime('now') WHERE id = ?", [r.id]);
+
+    // Edit it: the status must reset to pending and review fields clear.
+    const edit = await updateListing(db, seller('vs', 'student', 'stu'), r.id, {
+      type: 'digital', title: 'Editable Notes (Updated)', description: 'Updated notes description.', price: 1600,
+      accessLink: 'https://drive.google.com/file/d/edit1', photoIds: ['ph1'],
+    });
+    expect(edit).toMatchObject({ ok: true, status: 'pending' });
+    const { rows } = await client.execute({ sql: 'SELECT status, reviewed_at FROM listings WHERE id = ?', args: [r.id] });
+    expect(String(rows[0].status)).toBe('pending');
+    expect(rows[0].reviewed_at).toBeNull();
+  });
+
+  it('editing preserves the rejection reason and does not change stock when not sent', async () => {
+    const r = await createListing(db, seller('vs', 'student', 'stu'), {
+      type: 'physical', title: 'Tote Bag', description: 'A sturdy canvas tote bag.', price: 900,
+      categorySlug: 'books', pickupLocationId: locationId, condition: 'New', stock: 5, photoIds: ['ph1'],
+    });
+    if (!r.ok) throw new Error('setup failed');
+    await client.execute("UPDATE listings SET status = 'rejected', rejection_reason = 'Photos too dark' WHERE id = ?", [r.id]);
+
+    // Edit without sending stock — stock must be preserved.
+    const edit = await updateListing(db, seller('vs', 'student', 'stu'), r.id, {
+      type: 'physical', title: 'Tote Bag v2', description: 'A sturdy canvas tote bag, updated.', price: 1000,
+      categorySlug: 'books', pickupLocationId: locationId, condition: 'New', photoIds: ['ph1'],
+    });
+    expect(edit).toMatchObject({ ok: true, status: 'pending' });
+    const { rows } = await client.execute({ sql: 'SELECT stock, rejection_reason FROM listings WHERE id = ?', args: [r.id] });
+    expect(Number(rows[0].stock)).toBe(5);
+    expect(String(rows[0].rejection_reason)).toBe('Photos too dark');
   });
 });
 

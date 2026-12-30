@@ -2,6 +2,7 @@ import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
+import { SellCTA } from '../components/SellCTA';
 import { ListingCarousel } from '../components/ListingCarousel';
 import { ErrorBlock } from '../components/DataState';
 import { CATEGORIES, FEATURED_HOME_LIMIT } from '../data/catalog';
@@ -52,7 +53,7 @@ export default function HomePage() {
         <div className="mt-6 flex flex-col gap-3 md:flex-row md:flex-wrap">
           <Link to="/shop" className="btn-primary w-full md:w-auto"><Icon name="shopping_bag" className="text-[18px]" />Explore Marketplace</Link>
           <Link to="/shop?cat=food" className="btn-secondary w-full md:w-auto"><Icon name="restaurant" className="text-[18px]" />Order Food &amp; Grocery</Link>
-          <Link to="/student/register" className="btn-secondary w-full md:w-auto"><Icon name="storefront" className="text-[18px]" />Sell on FUSTECHHub</Link>
+          <SellCTA />
         </div>
       </section>
 

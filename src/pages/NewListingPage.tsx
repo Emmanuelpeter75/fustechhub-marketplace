@@ -63,10 +63,10 @@ export default function NewListingPage() {
   const [category, setCategory] = useState('');
   const [pickupLocationId, setPickupLocationId] = useState('');
   const [condition, setCondition] = useState<'New' | 'Used'>('New');
-  const [stock, setStock] = useState('1');
   const [accessLink, setAccessLink] = useState('');
   const [instructor, setInstructor] = useState('');
   const [format, setFormat] = useState('');
+  const [fileType, setFileType] = useState('');
   const [outline, setOutline] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [existingPhotoIds, setExistingPhotoIds] = useState<string[]>([]);
@@ -84,10 +84,10 @@ export default function NewListingPage() {
     setCategory(l.categorySlug ?? '');
     setPickupLocationId(l.pickupLocationId ?? '');
     setCondition((l.condition ?? 'New') as 'New' | 'Used');
-    setStock(l.stock !== null ? String(l.stock) : '1');
     setAccessLink(l.accessLink ?? '');
     setInstructor(l.instructor ?? '');
     setFormat(l.format ?? '');
+    setFileType(l.format ?? '');
     setOutline((l.outline ?? []).join('\n'));
     setExistingPhotoIds(l.photoIds);
     setFiles([]);
@@ -167,9 +167,12 @@ export default function NewListingPage() {
       }
 
       const url = editId ? `/api/seller/listings/${encodeURIComponent(editId)}` : '/api/seller/listings';
+      // For digital products the saved format is the selected type, or the custom text for
+      // "Other". Stock is no longer collected, so it is not sent.
+      const savedFormat = type === 'digital' ? (fileType === 'Other' ? format : fileType) : format;
       const res = await postJson(url, {
         type, title, description, price: priceNum, categorySlug: category, pickupLocationId,
-        condition, stock: Number(stock), accessLink, instructor, format,
+        condition, accessLink, instructor, format: savedFormat,
         outline: type === 'course' ? outline.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,
         photoIds,
       });
@@ -180,7 +183,8 @@ export default function NewListingPage() {
       }
       if (!res.ok) throw new Error(res.data.error ?? 'The listing could not be saved.');
       if (editId) {
-        toast('Changes saved. They are live immediately.');
+        // Editing returns the product to Pending Approval; it is not public until re-approved.
+        toast('Changes saved. The product is back in the admin review queue and will go public once approved.', 'success');
       } else {
         toast('Listing sent for admin approval. It goes public once approved.');
         setTitle(''); setDescription(''); setPrice(''); setAccessLink(''); setInstructor(''); setFiles([]);
@@ -231,7 +235,7 @@ export default function NewListingPage() {
           {isEdit && <p className="text-xs text-on-surface-variant">The product type can't be changed. Create a new listing to switch type.</p>}
         </fieldset>
 
-        <label className="block text-sm font-semibold">Title<input className="field mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
+        <label className="block text-sm font-semibold">{type === 'physical' ? 'Product Name' : 'Title'}<input className="field mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
         <label className="block text-sm font-semibold">Description<textarea className="field mt-1" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} required /></label>
         <label className="block text-sm font-semibold">Price (₦)<input type="number" min={100} className="field mt-1" value={price} onChange={(e) => setPrice(e.target.value)} required /></label>
 
@@ -251,33 +255,50 @@ export default function NewListingPage() {
                 {(locations.data?.locations ?? []).map((l) => <option key={l.id} value={l.id}>{l.campus}: {l.name}</option>)}
               </select>
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm font-semibold">
-                Condition
-                <select className="field mt-1" value={condition} onChange={(e) => setCondition(e.target.value as 'New' | 'Used')}>
-                  <option value="New">New</option>
-                  <option value="Used">Used</option>
-                </select>
-              </label>
-              <label className="block text-sm font-semibold">Stock<input type="number" min={0} className="field mt-1" value={stock} onChange={(e) => setStock(e.target.value)} required /></label>
-            </div>
+            <label className="block text-sm font-semibold">
+              Condition
+              <select className="field mt-1" value={condition} onChange={(e) => setCondition(e.target.value as 'New' | 'Used')}>
+                <option value="New">New</option>
+                <option value="Used">Used</option>
+              </select>
+            </label>
           </>
         )}
 
         {type !== 'physical' && (
-          <label className="flex items-center gap-1 block text-sm font-semibold">
-            Private access link (Google Drive or course link)
-            <HelpIcon to="digital-products" label="Digital access links" />
-            <input type="url" className="field mt-1" value={accessLink} onChange={(e) => setAccessLink(e.target.value)} required />
-            <span className="mt-1 block text-xs font-normal text-on-surface-variant">Kept private. Buyers receive it after you mark their order as paid.</span>
-          </label>
+          <div className="space-y-2">
+            <label className="flex items-center gap-1 block text-sm font-semibold">
+              Private access link (cloud storage link)
+              <HelpIcon to="digital-products" label="Digital access links" />
+              <input type="url" className="field mt-1" value={accessLink} onChange={(e) => setAccessLink(e.target.value)} required />
+              <span className="mt-1 block text-xs font-normal text-on-surface-variant">Kept private. Buyers receive it after you mark their order as paid.</span>
+            </label>
+            <p className="rounded-md bg-surface-low px-3 py-2 text-xs leading-relaxed text-on-surface-variant">
+              Upload your digital product to Google Drive or another cloud storage service, then paste the shareable link here. Ensure buyers can access the file after purchase.
+            </p>
+          </div>
         )}
         {type === 'digital' && (
-          <label className="block text-sm font-semibold">
-            File format
-            <input className="field mt-1" placeholder="e.g. PDF, ZIP, MP4" value={format} onChange={(e) => setFormat(e.target.value)} />
-            <span className="mt-1 block text-xs font-normal text-on-surface-variant">Optional. Helps buyers know what they are getting.</span>
-          </label>
+          <div className="space-y-2">
+            <label className="block text-sm font-semibold">
+              File type
+              <select className="field mt-1" value={fileType} onChange={(e) => { setFileType(e.target.value); if (e.target.value !== 'Other') setFormat(e.target.value); }}>
+                <option value="" disabled>Choose a file type</option>
+                <option value="PDF">PDF</option>
+                <option value="MP4">MP4</option>
+                <option value="ZIP">ZIP</option>
+                <option value="DOCX">DOCX</option>
+                <option value="Other">Other</option>
+              </select>
+              <span className="mt-1 block text-xs font-normal text-on-surface-variant">Helps buyers know what they are getting.</span>
+            </label>
+            {fileType === 'Other' && (
+              <label className="block text-sm font-semibold">
+                Specify file type
+                <input className="field mt-1" placeholder="e.g. EPUB, MP3" value={format} onChange={(e) => setFormat(e.target.value)} />
+              </label>
+            )}
+          </div>
         )}
         {type === 'course' && (
           <>

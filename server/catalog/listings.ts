@@ -65,8 +65,10 @@ export async function createListing(
 
     const condition = str(b.condition);
     if (condition !== 'New' && condition !== 'Used') return { ok: false, status: 400, message: 'Choose New or Used.' };
-    const stock = asInt(b.stock);
-    if (stock === null || stock < 0 || stock > 9999) return { ok: false, status: 400, message: 'Enter the stock quantity (0 to 9999).' };
+    // Stock is optional: most student sellers list individual items, so no quantity is required.
+    // When omitted, stock is null (no quantity recorded). Existing records keep their value.
+    const stock = b.stock === undefined || b.stock === null || b.stock === '' ? null : asInt(b.stock);
+    if (stock !== null && (stock < 0 || stock > 9999)) return { ok: false, status: 400, message: 'Stock quantity must be between 0 and 9999.' };
 
     statements.push({
       sql: `INSERT INTO listings (id, vendor_id, type, category_slug, title, description, price_naira, status, condition, stock, pickup_location_id)
@@ -195,7 +197,7 @@ export async function updateListing(
   seller: { vendorId: string; kind: 'student' | 'business'; userId: string },
   listingId: string,
   input: unknown,
-): Promise<{ ok: true } | Fail> {
+): Promise<{ ok: true; status: 'pending' } | Fail> {
   const { rows: existingRows } = await db.execute({
     sql: "SELECT type FROM listings WHERE id = ? AND vendor_id = ? AND status != 'removed'",
     args: [listingId, seller.vendorId],
@@ -237,13 +239,23 @@ export async function updateListing(
 
     const condition = str(b.condition);
     if (condition !== 'New' && condition !== 'Used') return { ok: false, status: 400, message: 'Choose New or Used.' };
-    const stock = asInt(b.stock);
-    if (stock === null || stock < 0 || stock > 9999) return { ok: false, status: 400, message: 'Enter the stock quantity (0 to 9999).' };
-
-    statements.push({
-      sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, category_slug = ?, condition = ?, stock = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
-      args: [title, description, price, categorySlug, condition, stock, pickupId, listingId],
-    });
+    // Stock is optional: most student sellers list individual items, so no quantity is required.
+    // For edits, the field is gone from the form, so stock is only updated when the client
+    // actually sends it — existing records keep their stored quantity.
+    const stockProvided = b.stock !== undefined && b.stock !== null && b.stock !== '';
+    if (stockProvided) {
+      const stock = asInt(b.stock);
+      if (stock === null || stock < 0 || stock > 9999) return { ok: false, status: 400, message: 'Stock quantity must be between 0 and 9999.' };
+      statements.push({
+        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, category_slug = ?, condition = ?, stock = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
+        args: [title, description, price, categorySlug, condition, stock, pickupId, listingId],
+      });
+    } else {
+      statements.push({
+        sql: `UPDATE listings SET title = ?, description = ?, price_naira = ?, category_slug = ?, condition = ?, pickup_location_id = ?, updated_at = datetime('now') WHERE id = ?`,
+        args: [title, description, price, categorySlug, condition, pickupId, listingId],
+      });
+    }
   } else {
     const link = str(b.accessLink).trim();
     if (!/^https:\/\/\S{4,}$/.test(link)) return { ok: false, status: 400, message: 'Enter the private access link (it must start with https://).' };
@@ -269,8 +281,17 @@ export async function updateListing(
     });
   }
 
+  // Editing an existing product (rejected or previously approved) must return it to the
+  // admin review queue. The rejection reason is preserved so the seller can see what to
+  // correct; reviewed_at/reviewed_by are cleared so it is treated as a fresh submission.
+  // The product is not publicly visible while pending.
+  statements.push({
+    sql: "UPDATE listings SET status = 'pending', reviewed_at = NULL, reviewed_by = NULL, updated_at = datetime('now') WHERE id = ?",
+    args: [listingId],
+  });
+
   await db.batch(statements, 'write');
-  return { ok: true };
+  return { ok: true, status: 'pending' as const };
 }
 
 // Soft-delete a listing: it disappears from the marketplace but the row is kept so

@@ -157,9 +157,9 @@ function Footer() {
 
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <SiteHeader />
-      <main className="mx-auto max-w-7xl px-5 pb-28 pt-6 md:px-8 md:pb-16">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 pb-28 pt-6 md:px-8 md:pb-16">{children}</main>
       <Footer />
       <BottomNav />
     </div>

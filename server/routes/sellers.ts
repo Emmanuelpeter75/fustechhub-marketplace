@@ -7,10 +7,11 @@ import { ADMIN_SESSION_LIFETIME_MS, SESSION_LIFETIME_MS, currentUser } from '../
 import { signInWithPassword } from '../auth/login';
 import {
   changeAdminPassword,
+  completeBusinessProfile,
   decideVendor,
   listApplications,
   overviewCounts,
-  registerBusinessVendor,
+  registerBusinessAccount,
   requestPasswordReset,
   resendVerification,
   resetPassword,
@@ -20,7 +21,7 @@ import {
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, writeSessionCookie } from './account';
 import { notify, sellerForVendor } from '../email/notify';
 import { alertAdmin } from '../email/admin-alerts';
-import { recentActivities } from '../catalog/admin';
+import { hideActivity, recentActivities } from '../catalog/admin';
 import { applicationDecisionEmail, passwordResetEmail, verifyEmailEmail } from '../email/templates';
 
 const UNAVAILABLE = { error: 'The marketplace is unavailable right now. Please try again shortly.' };
@@ -35,55 +36,72 @@ function origin(c: { req: { url: string } }): string {
 export function registerSellerRoutes(app: Hono<{ Bindings: Env }>) {
   const db = (env: Env) => createDb(env) as unknown as DbLike;
 
-  // Business vendor sign-up. The account is created, but admin review only begins once the
-  // vendor has confirmed their email (see /api/vendor/verify-email below).
+  // Step 1 of business vendor sign-up: create the auth account only and send the email
+  // verification link. No vendor row is created here; email verification alone grants no
+  // vendor privileges. The owner completes Step 2 (business profile) after verifying.
   app.post('/api/vendor/register', async (c) => {
     try {
       const input = await c.req.json().catch(() => null);
-      const result = await registerBusinessVendor(db(c.env), input);
+      const result = await registerBusinessAccount(db(c.env), input);
       if (!result.ok) return c.json({ error: result.message }, result.status);
       const verifyUrl = `${origin(c)}/verify-email?uid=${encodeURIComponent(result.userId)}&token=${encodeURIComponent(result.verifyToken)}`;
       const b = (input ?? {}) as Record<string, unknown>;
       await notify(c.env, String(b.email ?? ''), verifyEmailEmail({ name: result.ownerName, verifyUrl }));
-      return c.json({ status: 'pending' }, 201);
+      return c.json({ status: 'pending', step: 1 }, 201);
     } catch {
       return c.json(UNAVAILABLE, 503);
     }
   });
 
-  // Confirms a vendor's email. On first-time signup verification, this is also the moment the
-  // application becomes visible to the admin, so the admin alert fires here and not at sign-up.
+  // Step 2 of business vendor sign-up: complete the business profile for an already-verified
+  // account. Creates the vendor (status pending) and notifies admin for review. No email is
+  // re-requested — the same auth account is used across both steps.
+  app.post('/api/vendor/business-profile', async (c) => {
+    try {
+      const dbc = db(c.env);
+      const token = getCookie(c, SESSION_COOKIE);
+      const me = token ? await currentUser(dbc, token) : null;
+      if (!me) return c.json({ error: 'Sign in to complete your business profile.' }, 401);
+      if (me.role !== 'business_vendor') return c.json({ error: 'Only business vendor accounts can do this.' }, 403);
+      const input = await c.req.json().catch(() => null);
+      const result = await completeBusinessProfile(dbc, me.id, input);
+      if (!result.ok) return c.json({ error: result.message }, result.status);
+      const { rows: vr } = await dbc.execute({
+        sql: `SELECT v.store_name, v.owner_name, v.location, v.whatsapp, bp.line_of_business
+              FROM vendors v LEFT JOIN business_profiles bp ON bp.vendor_id = v.id
+              WHERE v.id = ?`,
+        args: [result.vendorId],
+      });
+      const v = vr[0];
+      await alertAdmin(c.env, {
+        kind: 'vendor',
+        summary: String(v?.store_name ?? ''),
+        lines: [
+          ['Business', String(v?.store_name ?? '')],
+          ['Owner', String(v?.owner_name ?? '')],
+          ['Email', me.email],
+          ['Location', String(v?.location ?? '')],
+          ['Line of business', String(v?.line_of_business ?? '')],
+          ['WhatsApp', String(v?.whatsapp ?? '')],
+        ],
+        reviewUrl: `${origin(c)}/admin?section=vendors`,
+      });
+      return c.json({ ok: true, status: 'pending' }, 201);
+    } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
+
+  // Confirms a vendor's email (Step 1). Email verification alone grants no vendor privileges;
+  // the vendor row is created later in Step 2 (business profile), which is when the admin
+  // alert fires. So verification only flips the email-verified flag here.
   app.post('/api/vendor/verify-email', async (c) => {
     try {
       const dbc = db(c.env);
       const body = (await c.req.json().catch(() => ({}))) as { uid?: string; token?: string };
       const result = await verifyVendorEmail(dbc, String(body.uid ?? ''), String(body.token ?? ''));
       if (!result.ok) return c.json({ error: result.message }, result.status);
-      if (result.firstTime) {
-        const { rows } = await dbc.execute({
-          sql: `SELECT v.id, v.store_name, v.owner_name, v.location, v.whatsapp, bp.line_of_business
-                FROM vendors v LEFT JOIN business_profiles bp ON bp.vendor_id = v.id
-                WHERE v.user_id = (SELECT id FROM users WHERE email = ?)`,
-          args: [result.email],
-        });
-        const v = rows[0];
-        if (v) {
-          await alertAdmin(c.env, {
-            kind: 'vendor',
-            summary: String(v.store_name ?? ''),
-            lines: [
-              ['Business', String(v.store_name ?? '')],
-              ['Owner', String(v.owner_name ?? '')],
-              ['Email', result.email],
-              ['Location', String(v.location ?? '')],
-              ['Line of business', String(v.line_of_business ?? '')],
-              ['WhatsApp', String(v.whatsapp ?? '')],
-            ],
-            reviewUrl: `${origin(c)}/admin?section=vendors`,
-          });
-        }
-      }
-      return c.json({ ok: true });
+      return c.json({ ok: true, step: 1 });
     } catch {
       return c.json(UNAVAILABLE, 503);
     }
@@ -196,7 +214,24 @@ export function registerSellerRoutes(app: Hono<{ Bindings: Env }>) {
       const dbc = db(c.env);
       const admin = await requireAdmin(c, dbc);
       if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
-      return c.json({ counts: await overviewCounts(dbc), activities: await recentActivities(dbc) });
+      const daysRaw = c.req.query('days');
+      const days = daysRaw === '7' ? 7 : daysRaw === '30' ? 30 : 30;
+      return c.json({ counts: await overviewCounts(dbc), activities: await recentActivities(dbc, 12, days) });
+    } catch {
+      return c.json(UNAVAILABLE, 503);
+    }
+  });
+
+  // Hides one activity entry from the Overview history. Removes only the history entry; the
+  // underlying user, order, listing or report is never deleted.
+  app.post('/api/admin/activities/:id/hide', async (c) => {
+    try {
+      const dbc = db(c.env);
+      const admin = await requireAdmin(c, dbc);
+      if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
+      const result = await hideActivity(dbc, c.req.param('id'));
+      if (!result.ok) return c.json({ error: 'Invalid activity.' }, result.status);
+      return c.json({ ok: true });
     } catch {
       return c.json(UNAVAILABLE, 503);
     }

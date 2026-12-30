@@ -86,8 +86,12 @@ export interface ActivityItem {
   at: string;
 }
 
-export async function recentActivities(db: DbLike, limit = 12): Promise<ActivityItem[]> {
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+// Builds the Overview activity feed within the last `days` days, excluding any activity IDs
+// an admin has hidden (deleted from the history view only — the underlying records are kept).
+export async function recentActivities(db: DbLike, limit = 12, days = 30): Promise<ActivityItem[]> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const { rows: hidden } = await db.execute({ sql: 'SELECT activity_id FROM activity_hidden' });
+  const hiddenSet = new Set(hidden.map((r) => str(r.activity_id)));
   const events: ActivityItem[] = [];
 
   const vendors = await db.execute({
@@ -181,8 +185,18 @@ export async function recentActivities(db: DbLike, limit = 12): Promise<Activity
   }
 
   return events
+    .filter((e) => !hiddenSet.has(e.id))
     .sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0))
     .slice(0, limit);
+}
+
+// Hides one activity entry from the Overview history. Only the history entry is removed; the
+// underlying user, order, listing or report is never touched. Idempotent.
+export async function hideActivity(db: DbLike, activityId: string): Promise<{ ok: true } | { ok: false; status: 400 }> {
+  const id = activityId.trim();
+  if (!id) return { ok: false, status: 400 };
+  await db.execute({ sql: 'INSERT OR IGNORE INTO activity_hidden (activity_id) VALUES (?)', args: [id] });
+  return { ok: true };
 }
 
 export const LISTING_ACTIONS = ['approve', 'reject', 'archive', 'restore', 'remove', 'feature', 'unfeature', 'sold_out', 'available'] as const;

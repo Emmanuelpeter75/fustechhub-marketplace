@@ -4,6 +4,7 @@ import { formatNaira } from '../lib/format';
 import { Icon } from './Icon';
 import { LoadingBlock, ErrorBlock } from './DataState';
 import { HelpIcon } from './HelpIcon';
+import { OrderTracking } from './OrderTracking';
 
 interface OrderDetail {
   reference: string;
@@ -85,10 +86,12 @@ export function OrderDetails({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showTracking, setShowTracking] = useState(false);
 
   useEffect(() => {
     setFeedback(null);
     setCopied(false);
+    setShowTracking(false);
   }, [reference]);
 
   const copyAccessLink = async (url: string) => {
@@ -191,6 +194,42 @@ export function OrderDetails({
               <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold ${statusTone(order.status)}`}>
                 {statusLabel(order.status, role)}
               </span>
+
+              {/* Order ID (visible and copyable) + Track Order — buyers only */}
+              {role === 'buyer' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { navigator.clipboard?.writeText(order.reference).catch(() => {}); }}
+                    className="inline-flex items-center gap-1 rounded-md bg-surface-low px-2 py-1 text-xs font-medium"
+                    aria-label="Copy order reference"
+                  >
+                    <Icon name="content_copy" className="text-[14px]" />
+                    {order.reference}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTracking((v) => !v)}
+                    className="btn-secondary !py-1.5"
+                  >
+                    <Icon name="track_changes" className="text-[16px]" />
+                    {showTracking ? 'Hide tracking' : 'Track Order'}
+                  </button>
+                </div>
+              )}
+
+              {role === 'buyer' && showTracking && (
+                <OrderTracking
+                  order={{
+                    reference: order.reference,
+                    status: order.status,
+                    listingType: order.listing.type as 'physical' | 'digital' | 'course',
+                    createdAt: order.createdAt,
+                    markedPaidAt: order.markedPaidAt,
+                    completedAt: order.completedAt,
+                  }}
+                />
+              )}
 
               {/* Totals */}
               <dl className="grid grid-cols-2 gap-y-1 text-sm">

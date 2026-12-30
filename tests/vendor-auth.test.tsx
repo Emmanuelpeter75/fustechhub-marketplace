@@ -27,11 +27,14 @@ describe('sign-in pages', () => {
 });
 
 describe('vendor sign-up page', () => {
-  it('offers the physical categories as the line of business', () => {
+  it('Step 1 collects the account only and explains the two steps', () => {
     const html = render('/vendor/register');
     expect(html).toContain('Create vendor account');
-    expect(html).toContain('Food &amp; Grocery');
-    expect(html).toContain('Other Essentials');
-    expect(html).not.toContain('Digital Products');
+    // Step 1 is account creation; business details (categories) are collected in Step 2.
+    expect(html).toContain('Step 1 of 2');
+    expect(html).toContain('Full name');
+    expect(html).toContain('Confirm password');
+    expect(html).not.toContain('Food &amp; Grocery');
+    expect(html).not.toContain('Line of business');
   });
 });

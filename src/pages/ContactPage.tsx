@@ -1,6 +1,62 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { InfoCard } from '../components/HelpParts';
+import { apiGet } from '../lib/api';
+
+interface SiteConfig {
+  supportWhatsapp: string | null;
+  supportEmail: string | null;
+}
+
+// Renders the WhatsApp and Email contact buttons. The support number and email come from
+// /api/config; when unset, clearly identifiable placeholders are shown so the page still
+// renders and the team knows where to provide real values.
+function ContactButtons() {
+  const [config, setConfig] = useState<SiteConfig>({ supportWhatsapp: null, supportEmail: null });
+
+  useEffect(() => {
+    apiGet<SiteConfig>('/api/config')
+      .then(setConfig)
+      .catch(() => {}); // Fall back to placeholders if the config endpoint is unavailable.
+  }, []);
+
+  // Clearly identifiable placeholder values, shown until the team provides real config.
+  const whatsappNumber = config.supportWhatsapp || 'YOUR_SUPPORT_WHATSAPP_NUMBER';
+  const whatsappHref = `https://wa.me/${whatsappNumber.replace(/[^0-9]/g, '')}`;
+  const emailAddress = config.supportEmail || 'support@YOUR_MARKETPLACE_DOMAIN';
+  const emailHref = `mailto:${emailAddress}?subject=${encodeURIComponent('FUSTECHHub Marketplace — Contact us')}`;
+  const isPlaceholder = !config.supportWhatsapp || !config.supportEmail;
+
+  return (
+    <div className="card space-y-3 p-6">
+      <h2 className="font-headline text-[18px] font-semibold">Contact us directly</h2>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+        <a
+          href={whatsappHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary flex-1 justify-center px-6 py-3.5 text-[15px] sm:py-4"
+        >
+          <Icon name="chat" className="text-[20px]" />
+          Message us on WhatsApp
+        </a>
+        <a
+          href={emailHref}
+          className="btn-secondary flex-1 justify-center px-6 py-3.5 text-[15px] sm:py-4"
+        >
+          <Icon name="email" className="text-[20px]" />
+          Contact us by Email
+        </a>
+      </div>
+      {isPlaceholder && (
+        <p role="note" className="text-xs leading-relaxed text-on-surface-variant">
+          Support contact details are not configured yet. Set <code className="rounded bg-surface-container px-1">SUPPORT_WHATSAPP</code> and <code className="rounded bg-surface-container px-1">SUPPORT_EMAIL</code> to activate real WhatsApp and email links.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export default function ContactPage() {
   return (
@@ -15,6 +71,8 @@ export default function ContactPage() {
           you need help with. Choose the option that fits your situation below.
         </p>
       </header>
+
+      <ContactButtons />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <InfoCard icon="flag" title="Report a listing or seller">
@@ -46,7 +104,7 @@ export default function ContactPage() {
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to="/help-support" className="btn-primary">
-            <Icon name="life_support" className="text-[18px]" />
+            <Icon name="support_agent" className="text-[18px]" />
             Help & Support
           </Link>
           <Link to="/faq" className="btn-secondary">

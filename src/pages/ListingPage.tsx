@@ -80,7 +80,7 @@ export default function ListingPage() {
                 <div className="flex items-center gap-2 rounded-md border border-outline-variant bg-surface-lowest px-4 py-3">
                   <Icon name="verified_user" className="text-[18px] text-on-surface-variant" />
                   <span className="font-semibold">Your Product</span>
-                  <span className="text-sm text-on-surface-variant">— This is your Listing </span>
+                  <span className="text-sm text-on-surface-variant">— you can't order your own listing.</span>
                 </div>
               ) : (
                 <>
@@ -109,7 +109,15 @@ export default function ListingPage() {
           {listing.type !== 'physical' && (
             <div>
               <h3 className="mb-2 font-headline text-[18px] font-semibold">What you receive</h3>
-              <p className="text-sm text-on-surface-variant">The file or course access link can be accessed here after payment is made</p>
+              <p className="text-sm text-on-surface-variant">The file or course access link is sent by the seller after purchase.</p>
+              {listing.type === 'digital' && listing.format && (
+                <p className="mt-3">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-tint px-2.5 py-1 text-[12px] font-semibold text-navy-deep">
+                    <Icon name="file" className="text-[14px]" />
+                    File type: {listing.format}
+                  </span>
+                </p>
+              )}
             </div>
           )}
           {listing.outline && listing.outline.length > 0 && (

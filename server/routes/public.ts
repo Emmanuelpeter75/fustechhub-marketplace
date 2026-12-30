@@ -85,4 +85,16 @@ export function registerPublicRoutes(app: Hono<{ Bindings: Env }>) {
   app.options('/api/public/products', async (c) => {
     return new Response(null, { status: 204, headers: corsHeaders(c) });
   });
+
+  // GET /api/config — non-secret site configuration used by pages (e.g. the Contact page
+  // support channels). Returns clearly identifiable placeholders when unset so the page
+  // can still render; never exposes secrets.
+  app.get('/api/config', async (c) => {
+    const whatsapp = (c.env.SUPPORT_WHATSAPP ?? '').trim();
+    const email = (c.env.SUPPORT_EMAIL ?? '').trim();
+    return c.json({
+      supportWhatsapp: whatsapp || null,
+      supportEmail: email || null,
+    });
+  });
 }

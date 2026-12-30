@@ -30,6 +30,7 @@ export interface ApiListingDetail extends ApiListing {
   location: string | null;
   instructor: string | null;
   outline: string[] | null;
+  format: string | null;
 }
 
 export interface ApiVendorPage extends ApiVendor {

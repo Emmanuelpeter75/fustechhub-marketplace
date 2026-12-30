@@ -63,10 +63,10 @@ export async function signInWithPassword(
     if (!user.email_verified_at) {
       return { ok: false, status: 403, message: 'Please verify your email first. Check your inbox (and spam folder) for the verification link.' };
     }
-    const { rows: v } = await db.execute({ sql: 'SELECT status FROM vendors WHERE user_id = ?', args: [str(user.id)] });
-    const status = str(v[0]?.status);
-    if (status === 'pending') return { ok: false, status: 403, message: 'Your account is waiting for approval. We will contact you once it is approved.' };
-    if (status !== 'approved') return { ok: false, status: 403, message: 'This account is not active. Contact the FUSTECHHub team.' };
+    // A verified business vendor may sign in regardless of vendor status: they need to reach
+    // the dashboard to complete Step 2 (business profile) when no vendor exists yet, to see
+    // application status while pending, or to resubmit after rejection. Vendor privileges are
+    // enforced separately by the requireApprovedSeller guard, not by blocking sign-in.
   }
 
   const { token } = await createSession(db, str(user.id), p.lifetimeMs);

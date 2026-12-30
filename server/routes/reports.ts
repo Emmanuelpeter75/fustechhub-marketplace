@@ -53,7 +53,7 @@ export function registerReportRoutes(app: Hono<{ Bindings: Env }>) {
         const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : null;
         const result = await warnReport(dbc, admin.id, c.req.param('id'), note, notify, c.env);
         if (!result.ok) return c.json({ error: result.message }, result.status);
-        return c.json({ ok: true });
+        return c.json({ ok: true, emailSent: result.emailSent });
       }
       if (body.action !== 'dismiss' && body.action !== 'hide') return c.json({ error: 'Choose dismiss, warn or hide.' }, 400);
       const result = await actionReport(dbc, admin.id, c.req.param('id'), body.action);

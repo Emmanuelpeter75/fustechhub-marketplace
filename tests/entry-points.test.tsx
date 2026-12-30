@@ -12,7 +12,8 @@ function render(path: string) {
 describe('entry points', () => {
   it('home page links to sell and sign-in', () => {
     const html = render('/');
-    expect(html).toContain('href="/student/register"');
+    // The Sell CTA is now status-aware; a guest is sent to the account-type chooser.
+    expect(html).toContain('Sell on FUSTECHHub');
     expect(html).toContain('href="/login"');
   });
   it('sell page separates students from business vendors', () => {

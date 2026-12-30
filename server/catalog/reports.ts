@@ -93,9 +93,9 @@ export async function warnReport(
   adminId: string,
   reportId: string,
   adminNote: string | null,
-  notify: (env: EmailEnv, to: string, msg: { subject: string; html: string; text: string }) => Promise<void>,
+  notify: (env: EmailEnv, to: string, msg: { subject: string; html: string; text: string }) => Promise<boolean>,
   env: EmailEnv,
-): Promise<{ ok: true } | { ok: false; status: 404; message: string }> {
+): Promise<{ ok: true; emailSent: boolean } | { ok: false; status: 404; message: string }> {
   const { rows } = await db.execute({
     sql: `SELECT r.id, r.listing_id, r.reason, r.details FROM listing_reports r WHERE r.id = ?`,
     args: [reportId],
@@ -103,14 +103,19 @@ export async function warnReport(
   const report = rows[0];
   if (!report) return { ok: false, status: 404, message: 'Report not found.' };
   const listingId = str(report.listing_id);
+  // The seller's email lives on the users table (vendors has no email column).
   const { rows: vendorRows } = await db.execute({
-    sql: `SELECT v.email, v.store_name FROM vendors v JOIN listings l ON l.vendor_id = v.id WHERE l.id = ?`,
+    sql: `SELECT u.email AS email, v.store_name AS store_name
+          FROM listings l
+          JOIN vendors v ON v.id = l.vendor_id
+          JOIN users u ON u.id = v.user_id
+          WHERE l.id = ?`,
     args: [listingId],
   });
   const vendor = vendorRows[0];
   await db.batch(
     [
-      { sql: "UPDATE listing_reports SET status = 'actioned', actioned_at = datetime('now') WHERE id = ?", args: [reportId] },
+      { sql: "UPDATE listing_reports SET status = 'actioned' WHERE id = ?", args: [reportId] },
       { sql: 'INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, detail) VALUES (?, ?, ?, ?, ?, ?)', args: [crypto.randomUUID(), adminId, 'report_warn', 'listing', listingId, `${reportId}${adminNote ? `: ${adminNote}` : ''}`] },
     ],
     'write',
@@ -122,13 +127,19 @@ export async function warnReport(
     const note = adminNote ?? '';
     const text = `Hi ${storeName || 'there'},\n\nA product listed in your store on the FUSTECHHub Marketplace has been reported by a buyer.\n\nReason: ${reason}${details ? `\nDetails: ${details}` : ''}\n${note ? `Moderation note from our team: ${note}` : ''}\n\nPlease review the listing and make sure it meets our marketplace guidelines (accurate description, fair pricing, clear photos). Continued listings that violate the guidelines may be hidden or removed.\n\nThis is a warning — no action has been taken against your listing at this time unless you were told otherwise.\n\nRegards,\nFUSTECHHub Marketplace Moderation`;
     const html = `<p>Hi ${escapeHtml(storeName || 'there')},</p><p>A product listed in your store on the FUSTECHHub Marketplace has been reported by a buyer.</p><p><strong>Reason:</strong> ${escapeHtml(reason)}${details ? `<br><strong>Details:</strong> ${escapeHtml(details)}` : ''}${note ? `<br><strong>Moderation note from our team:</strong> ${escapeHtml(note)}` : ''}</p><p>Please review the listing and make sure it meets our marketplace guidelines (accurate description, fair pricing, clear photos). Continued listings that violate the guidelines may be hidden or removed.</p><p>This is a warning — no action has been taken against your listing at this time unless you were told otherwise.</p><p>Regards,<br>FUSTECHHub Marketplace Moderation</p>`;
+    let emailSent = false;
     try {
-      await notify(env, str(vendor.email), { subject: 'FUSTECHHub Marketplace moderation warning', html, text });
+      emailSent = await notify(env, str(vendor.email), { subject: 'FUSTECHHub Marketplace moderation warning', html, text });
     } catch (err) {
       console.error('report warning email failed', err);
+      emailSent = false;
     }
+    if (!emailSent) {
+      console.warn('report warning email was not accepted by the provider for', str(vendor.email));
+    }
+    return { ok: true, emailSent };
   }
-  return { ok: true };
+  return { ok: true, emailSent: false };
 }
 
 // The seller's orders, for their dashboard. Shows status and pickup, never the buyer's login details.

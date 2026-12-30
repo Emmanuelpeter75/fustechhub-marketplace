@@ -4,7 +4,7 @@ import { randomString } from '../lib/encoding';
 import { hashToken } from './accounts';
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
-type Fail = { ok: false; status: 400 | 404 | 409 | 503; message: string };
+type Fail = { ok: false; status: 400 | 403 | 404 | 409 | 503; message: string };
 
 function slugify(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'store';
@@ -13,50 +13,83 @@ function slugify(name: string): string {
   return `${base}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-// Business vendor sign-up. The account is created as pending. It stays pending until an admin approves it.
-export async function registerBusinessVendor(
+// Step 1 of business vendor sign-up: create the auth account only. The user is created with
+// role business_vendor and an email verification hash. No vendor row and no business profile are
+// created here — email verification alone grants no vendor privileges. The owner completes Step 2
+// (business details) after verifying their email, which creates the vendor and puts it in review.
+export async function registerBusinessAccount(
   db: DbLike,
   input: unknown,
 ): Promise<{ ok: true; userId: string; ownerName: string; verifyToken: string } | Fail> {
+  const b = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+  const ownerName = str(b.ownerName).trim();
+  const email = str(b.email).trim().toLowerCase();
+  const password = str(b.password);
+
+  if (ownerName.length < 2 || ownerName.length > 80) return { ok: false, status: 400, message: 'Full name must be 2 to 80 characters.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, status: 400, message: 'Enter a valid email address.' };
+  if (password.length < 8 || password.length > 128) return { ok: false, status: 400, message: 'Password must be 8 to 128 characters.' };
+
+  // An email already registered as a business account means the user should sign in, not re-register.
+  const { rows: taken } = await db.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: [email] });
+  if (taken[0]) return { ok: false, status: 409, message: 'This email is already registered. Sign in instead.' };
+
+  const userId = crypto.randomUUID();
+  const passwordHash = await hashPassword(password);
+  // Sent to the vendor's email; admin review only happens once the business details are submitted.
+  const verifyToken = randomString(24);
+  const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  await db.execute({
+    sql: "INSERT INTO users (id, email, password_hash, name, role, email_verify_hash, email_verify_expires_at) VALUES (?, ?, ?, ?, 'business_vendor', ?, ?)",
+    args: [userId, email, passwordHash, ownerName, await hashToken(verifyToken), verifyExpires],
+  });
+  return { ok: true, userId, ownerName, verifyToken };
+}
+
+// Step 2 of business vendor sign-up: complete the business profile for an already-verified account.
+// Creates the vendor row (status pending) and the business profile. The account keeps the same auth
+// identity across both steps. Only an approved vendor (set later by an admin) gets vendor privileges.
+export async function completeBusinessProfile(
+  db: DbLike,
+  userId: string,
+  input: unknown,
+): Promise<{ ok: true; vendorId: string } | Fail> {
   const b = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const businessName = str(b.businessName).trim();
   const ownerName = str(b.ownerName).trim();
   const location = str(b.location).trim();
   const category = str(b.category).trim();
   const whatsapp = str(b.whatsapp).replace(/[\s()-]/g, '');
-  const email = str(b.email).trim().toLowerCase();
-  const password = str(b.password);
+  const description = str(b.description).trim();
+
+  // The account must exist, be verified, and not already have a vendor row (no duplicates).
+  const { rows: user } = await db.execute({
+    sql: "SELECT id, name, email_verified_at FROM users WHERE id = ? AND role = 'business_vendor'",
+    args: [userId],
+  });
+  if (!user[0]) return { ok: false, status: 404, message: 'Account not found.' };
+  if (!user[0].email_verified_at) return { ok: false, status: 403, message: 'Verify your email before completing your business profile.' };
+  const { rows: existing } = await db.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [userId] });
+  if (existing[0]) return { ok: false, status: 409, message: 'A vendor profile already exists for this account.' };
 
   if (businessName.length < 2 || businessName.length > 80) return { ok: false, status: 400, message: 'Business name must be 2 to 80 characters.' };
   if (ownerName.length < 2 || ownerName.length > 80) return { ok: false, status: 400, message: 'Owner name must be 2 to 80 characters.' };
   if (location.length < 3 || location.length > 120) return { ok: false, status: 400, message: 'Enter the business location.' };
   if (!/^(\+?234|0)\d{9,10}$/.test(whatsapp)) return { ok: false, status: 400, message: 'Enter a valid Nigerian WhatsApp number.' };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, status: 400, message: 'Enter a valid email address.' };
-  if (password.length < 8 || password.length > 128) return { ok: false, status: 400, message: 'Password must be 8 to 128 characters.' };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(b.email).trim().toLowerCase()) && str(b.email).trim() !== '') {
+    return { ok: false, status: 400, message: 'Enter a valid email address.' };
+  }
 
   const { rows: cat } = await db.execute({ sql: 'SELECT slug FROM categories WHERE slug = ? AND active = 1', args: [category] });
   if (!cat[0]) return { ok: false, status: 400, message: 'Choose a line of business from the list.' };
 
-  const { rows: taken } = await db.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: [email] });
-  if (taken[0]) return { ok: false, status: 409, message: 'This email is already registered. Sign in instead.' };
-
-  const userId = crypto.randomUUID();
   const vendorId = crypto.randomUUID();
-  const passwordHash = await hashPassword(password);
-  // Sent to the vendor's email; admin review only happens once this is confirmed.
-  const verifyToken = randomString(24);
-  const verifyExpires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-  // All four writes happen together, or none do.
   await db.batch(
     [
       {
-        sql: "INSERT INTO users (id, email, password_hash, name, role, email_verify_hash, email_verify_expires_at) VALUES (?, ?, ?, ?, 'business_vendor', ?, ?)",
-        args: [userId, email, passwordHash, ownerName, await hashToken(verifyToken), verifyExpires],
-      },
-      {
-        sql: `INSERT INTO vendors (id, user_id, kind, store_name, slug, owner_name, location, whatsapp, status)
-              VALUES (?, ?, 'business', ?, ?, ?, ?, ?, 'pending')`,
-        args: [vendorId, userId, businessName, slugify(businessName), ownerName, location, whatsapp],
+        sql: `INSERT INTO vendors (id, user_id, kind, store_name, slug, owner_name, location, whatsapp, description, status)
+              VALUES (?, ?, 'business', ?, ?, ?, ?, ?, ?, 'pending')`,
+        args: [vendorId, userId, businessName, slugify(businessName), ownerName, location, whatsapp, description || null],
       },
       {
         sql: 'INSERT INTO business_profiles (vendor_id, line_of_business) VALUES (?, ?)',
@@ -65,7 +98,7 @@ export async function registerBusinessVendor(
     ],
     'write',
   );
-  return { ok: true, userId, ownerName, verifyToken };
+  return { ok: true, vendorId };
 }
 
 export async function listApplications(db: DbLike, status: string) {

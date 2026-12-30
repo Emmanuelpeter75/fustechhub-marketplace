@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import { createClient } from '@libsql/client';
 import { currentUser, createSession } from '../server/auth/accounts';
 import { signInWithPassword, MAX_FAILURES } from '../server/auth/login';
-import { decideVendor, listApplications, registerBusinessVendor, setupFirstAdmin, verifyVendorEmail } from '../server/auth/sellers';
+import {
+  completeBusinessProfile,
+  decideVendor,
+  listApplications,
+  registerBusinessAccount,
+  setupFirstAdmin,
+  verifyVendorEmail,
+} from '../server/auth/sellers';
 import { hashPassword, verifyPassword } from '../server/auth/password';
 import type { DbLike } from '../server/catalog/queries';
 
@@ -21,6 +28,17 @@ const vendor = {
   email: 'owner@techpoint.example',
   password: 'correct horse battery',
 };
+
+// Runs the full two-step sign-up: Step 1 account + verify, then Step 2 business profile.
+async function signUpBusiness(input: Record<string, string>) {
+  const reg = await registerBusinessAccount(db, input);
+  if (!reg.ok) throw new Error('register failed: ' + reg.message);
+  const verified = await verifyVendorEmail(db, reg.userId, reg.verifyToken);
+  if (!verified.ok) throw new Error('verify failed');
+  const profile = await completeBusinessProfile(db, reg.userId, input);
+  if (!profile.ok) throw new Error('profile failed: ' + profile.message);
+  return { reg, profile };
+}
 
 beforeAll(async () => {
   await client.execute('PRAGMA foreign_keys = ON');
@@ -43,43 +61,63 @@ describe('password hashing', () => {
   });
 });
 
-describe('business vendor sign-up', () => {
-  it('creates a pending, unverified account; sign-in is refused until the email is confirmed', async () => {
-    const r = await registerBusinessVendor(db, vendor);
+describe('business vendor sign-up (two steps)', () => {
+  it('Step 1 creates an unverified account; sign-in is refused until the email is confirmed', async () => {
+    const r = await registerBusinessAccount(db, vendor);
     expect(r).toMatchObject({ ok: true });
+    // No vendor row exists after Step 1: email verification alone grants no vendor privileges.
+    const { rows: noVendor } = await client.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [r.userId] });
+    expect(noVendor.length).toBe(0);
     const deniedUnverified = await signInWithPassword(db, { email: vendor.email, password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
     expect(deniedUnverified).toMatchObject({ ok: false, status: 403 });
     expect(JSON.stringify(deniedUnverified)).toContain('verify your email');
   });
 
-  it('confirming the email lets sign-in proceed to the normal pending-approval check', async () => {
-    if (!('verifyToken' in (await registerBusinessVendor(db, { ...vendor, email: 'confirm-flow@example.com' })))) throw new Error('setup');
-    const reg = await registerBusinessVendor(db, { ...vendor, email: 'confirm-flow-2@example.com' });
-    if (!reg.ok) throw new Error('setup failed');
-    expect(await verifyVendorEmail(db, reg.userId, 'wrong-token')).toMatchObject({ ok: false, status: 404 });
-    const verified = await verifyVendorEmail(db, reg.userId, reg.verifyToken);
-    expect(verified).toMatchObject({ ok: true, firstTime: true });
-    const denied = await signInWithPassword(db, { email: 'confirm-flow-2@example.com', password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
-    expect(denied).toMatchObject({ ok: false, status: 403 });
-    expect(JSON.stringify(denied)).toContain('waiting for approval');
+  it('a verified account with no vendor row can sign in to complete Step 2', async () => {
+    const reg = await registerBusinessAccount(db, { ...vendor, email: 'step2@example.com' });
+    if (!reg.ok) throw new Error('setup');
+    await verifyVendorEmail(db, reg.userId, reg.verifyToken);
+    // After verification, sign-in is allowed (no vendor row yet) so the owner can finish Step 2.
+    const ok = await signInWithPassword(db, { email: 'step2@example.com', password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
+    expect(ok.ok).toBe(true);
   });
 
-  it('refuses a second account on the same email', async () => {
-    expect(await registerBusinessVendor(db, vendor)).toMatchObject({ ok: false, status: 409 });
+  it('Step 2 refuses to complete a profile before the email is verified', async () => {
+    const reg = await registerBusinessAccount(db, { ...vendor, email: 'unverified-step2@example.com' });
+    if (!reg.ok) throw new Error('setup');
+    const result = await completeBusinessProfile(db, reg.userId, { ...vendor, email: 'unverified-step2@example.com' });
+    expect(result).toMatchObject({ ok: false, status: 403 });
   });
 
-  it('checks the line of business against the category list', async () => {
-    expect(await registerBusinessVendor(db, { ...vendor, email: 'x1@example.com', category: 'services' })).toMatchObject({ ok: false, status: 400 });
-  });
-
-  it('requires a location for a business', async () => {
-    expect(await registerBusinessVendor(db, { ...vendor, email: 'x2@example.com', location: '' })).toMatchObject({ ok: false, status: 400 });
-  });
-
-  it('shows the application to the admin queue as pending', async () => {
+  it('Step 2 creates a pending vendor and the application appears in the admin queue', async () => {
+    await signUpBusiness({ ...vendor, email: 'pending-app@example.com' });
     const pending = await listApplications(db, 'pending');
     expect(pending.map((p) => p.storeName)).toContain('TechPoint Gadgets');
     expect(pending.find((p) => p.storeName === 'TechPoint Gadgets')?.lineOfBusiness).toBe('electronics');
+  });
+
+  it('refuses a second account on the same email', async () => {
+    expect(await registerBusinessAccount(db, { ...vendor, email: 'owner@techpoint.example' })).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it('checks the line of business against the category list in Step 2', async () => {
+    const reg = await registerBusinessAccount(db, { ...vendor, email: 'badcat@example.com' });
+    if (!reg.ok) throw new Error('setup');
+    await verifyVendorEmail(db, reg.userId, reg.verifyToken);
+    expect(await completeBusinessProfile(db, reg.userId, { ...vendor, email: 'badcat@example.com', category: 'services' })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it('requires a location for a business in Step 2', async () => {
+    const reg = await registerBusinessAccount(db, { ...vendor, email: 'noloc@example.com' });
+    if (!reg.ok) throw new Error('setup');
+    await verifyVendorEmail(db, reg.userId, reg.verifyToken);
+    expect(await completeBusinessProfile(db, reg.userId, { ...vendor, email: 'noloc@example.com', location: '' })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it('does not create a duplicate vendor profile when Step 2 is called twice', async () => {
+    const { reg } = await signUpBusiness({ ...vendor, email: 'dup@example.com' });
+    const again = await completeBusinessProfile(db, reg.userId, { ...vendor, email: 'dup@example.com' });
+    expect(again).toMatchObject({ ok: false, status: 409 });
   });
 });
 
@@ -95,39 +133,20 @@ describe('admin approval', () => {
   });
 
   it('approving makes the vendor able to sign in, once their email is confirmed', async () => {
-    const userId = String((await client.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: [vendor.email] })).rows[0].id);
-    const { rows: hashRows } = await client.execute({ sql: 'SELECT email_verify_hash FROM users WHERE id = ?', args: [userId] });
-    expect(hashRows[0].email_verify_hash).toBeTruthy(); // confirms a token was actually issued at signup
-
-    const id = String((await client.execute({ sql: "SELECT id FROM vendors WHERE store_name = 'TechPoint Gadgets'", args: [] })).rows[0].id);
+    const { reg } = await signUpBusiness({ ...vendor, email: 'verify-then-login@example.com' });
+    const id = String((await client.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [reg.userId] })).rows[0].id);
     const adminId = String((await client.execute("SELECT id FROM users WHERE role = 'admin'")).rows[0].id);
     expect(await decideVendor(db, adminId, id, 'approve')).toEqual({ ok: true });
-
-    // Not yet verified, so still refused even though approved.
-    const stillDenied = await signInWithPassword(db, { email: vendor.email, password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
-    expect(stillDenied).toMatchObject({ ok: false, status: 403 });
-    expect(JSON.stringify(stillDenied)).toContain('verify your email');
-
-    // Verify, then sign-in succeeds.
-    const reg2 = await registerBusinessVendor(db, { ...vendor, email: 'verify-then-login@example.com' });
-    if (!reg2.ok) throw new Error('setup failed');
-    await verifyVendorEmail(db, reg2.userId, reg2.verifyToken);
-    const id2 = String((await client.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [reg2.userId] })).rows[0].id);
-    await decideVendor(db, adminId, id2, 'approve');
     const ok = await signInWithPassword(db, { email: 'verify-then-login@example.com', password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
     expect(ok.ok).toBe(true);
   });
 
   it('a rejection needs a reason, and the seller is shown it', async () => {
-    const reg = await registerBusinessVendor(db, { ...vendor, businessName: 'Not Ours', email: 'nope@example.com' });
-    if (!reg.ok) throw new Error('setup failed');
-    await verifyVendorEmail(db, reg.userId, reg.verifyToken);
-    const id = String((await client.execute({ sql: "SELECT id FROM vendors WHERE store_name = 'Not Ours'", args: [] })).rows[0].id);
+    const { reg } = await signUpBusiness({ ...vendor, businessName: 'Not Ours', email: 'nope@example.com' });
+    const id = String((await client.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [reg.userId] })).rows[0].id);
     const adminId = String((await client.execute("SELECT id FROM users WHERE role = 'admin'")).rows[0].id);
     expect(await decideVendor(db, adminId, id, 'reject', '')).toMatchObject({ ok: false, status: 400 });
     expect(await decideVendor(db, adminId, id, 'reject', 'Not met in person')).toEqual({ ok: true });
-    const denied = await signInWithPassword(db, { email: 'nope@example.com', password: vendor.password, allowRoles: ['business_vendor'], lifetimeMs: DAY });
-    expect(JSON.stringify(denied)).toContain('not active');
   });
 
   it('every decision is written to the audit log', async () => {
@@ -147,10 +166,8 @@ describe('sign-in protection', () => {
 
   it('locks the account after repeated wrong guesses', async () => {
     const email = 'lock-test@example.com';
-    const reg = await registerBusinessVendor(db, { ...vendor, businessName: 'Lock Test', email, category: 'books' });
-    if (!reg.ok) throw new Error('setup failed');
-    await verifyVendorEmail(db, reg.userId, reg.verifyToken);
-    const id = String((await client.execute({ sql: "SELECT id FROM vendors WHERE store_name = 'Lock Test'", args: [] })).rows[0].id);
+    const { reg } = await signUpBusiness({ ...vendor, businessName: 'Lock Test', email, category: 'books' });
+    const id = String((await client.execute({ sql: 'SELECT id FROM vendors WHERE user_id = ?', args: [reg.userId] })).rows[0].id);
     const adminId = String((await client.execute("SELECT id FROM users WHERE role = 'admin'")).rows[0].id);
     await decideVendor(db, adminId, id, 'approve');
     for (let i = 0; i < MAX_FAILURES; i++) {

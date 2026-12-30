@@ -75,7 +75,7 @@ export default function VerifyEmailPage() {
       {state.status === 'success' && (
         <section aria-labelledby="verify-ok" className="card space-y-4 p-6 text-center">
           <p role="status" className="rounded-md bg-[#E6F4EA] p-3 text-sm text-success">Your email is confirmed.</p>
-          <p className="text-on-surface-variant">Your vendor account is ready for review. You can now sign in.</p>
+          <p className="text-on-surface-variant">Email verification is complete. Sign in to finish your business profile and submit your application for review.</p>
           <Link to="/login/seller" className="btn-primary w-full">Continue to sign in</Link>
         </section>
       )}

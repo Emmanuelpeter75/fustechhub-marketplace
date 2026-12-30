@@ -3,16 +3,18 @@ import { Icon } from './Icon';
 
 export function VendorBadge({ vendor, size }: { vendor: { kind: 'student' | 'business' }; size?: 'sm' }) {
   const student = vendor.kind === 'student';
-  // Card grids have a fixed 24px row; the compact variant keeps the label on one line.
-  // The default (detail page) keeps the original sizing.
+  // The compact variant is used inside fixed-height product card rows; it stays on one
+  // line with tight padding so it never overflows or overlaps the adjacent type tag.
   const compact = size === 'sm';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full ${compact ? 'px-2 py-[1px] text-[10px] leading-[16px]' : 'px-2.5 py-1 text-[12px]'} font-semibold ${
-        student ? 'bg-secondary-container text-[#003351]' : 'bg-sky-tint text-navy-deep'
-      }`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-semibold ${
+        compact
+          ? 'px-1.5 py-[1px] text-[9px] leading-[15px]'
+          : 'px-2.5 py-1 text-[12px]'
+      } ${student ? 'bg-secondary-container text-[#003351]' : 'bg-sky-tint text-navy-deep'}`}
     >
-      <Icon name={student ? 'school' : 'verified'} className={compact ? 'text-[11px]' : 'text-[14px]'} />
+      <Icon name={student ? 'school' : 'verified'} className={compact ? 'text-[10px]' : 'text-[14px]'} />
       {student ? 'Student Seller' : 'Business Vendor'}
     </span>
   );

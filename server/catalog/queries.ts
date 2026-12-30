@@ -51,6 +51,7 @@ export interface PublicListingDetail extends PublicListing {
   location: string | null;
   instructor: string | null;
   outline: string[] | null;
+  format: string | null;
 }
 
 export interface ListingFilters {
@@ -215,6 +216,15 @@ export async function getPublicListing(db: DbLike, id: string): Promise<PublicLi
 
   let instructor: string | null = null;
   let outline: string[] | null = null;
+  // Digital products expose their saved file type on the detail page only (not on cards).
+  let format: string | null = null;
+  if (listing.type === 'digital') {
+    const { rows: dig } = await db.execute({
+      sql: 'SELECT format FROM listing_digital WHERE listing_id = ?',
+      args: [id],
+    });
+    if (dig[0]) format = str(dig[0].format) || null;
+  }
   if (listing.type === 'course') {
     // Only the outline and instructor. The access link is never selected.
     const { rows: course } = await db.execute({
@@ -233,6 +243,7 @@ export async function getPublicListing(db: DbLike, id: string): Promise<PublicLi
     location: str(rows[0].location),
     instructor,
     outline,
+    format,
   };
 }
 

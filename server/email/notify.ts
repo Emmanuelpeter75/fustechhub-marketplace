@@ -2,12 +2,16 @@ import { sendEmail, type EmailEnv } from './resend';
 import type { DbLike } from '../catalog/queries';
 
 // Sends an email and never lets a mail failure break the action that caused it.
-export async function notify(env: EmailEnv, to: string, msg: { subject: string; html: string; text: string }): Promise<void> {
-  if (!to) return;
+// Returns whether the email was actually accepted by the provider, so callers can
+// report real success/failure instead of assuming the send worked.
+export async function notify(env: EmailEnv, to: string, msg: { subject: string; html: string; text: string }): Promise<boolean> {
+  if (!to) return false;
   try {
-    await sendEmail(env, { to, ...msg });
+    const result = await sendEmail(env, { to, ...msg });
+    return result.sent;
   } catch (err) {
     console.warn('[email] could not send', err instanceof Error ? err.message : 'unknown error');
+    return false;
   }
 }
 

@@ -100,8 +100,8 @@ export function registerListingRoutes(app: Hono<{ Bindings: Env }>) {
     }
   });
 
-  // Edits take effect right away. No admin re-approval, and no admin email: that only happens
-  // for a brand-new listing, above.
+  // Editing a product returns it to Pending Approval and notifies admin, just like a new
+  // submission. The updated product is not publicly visible until approved again.
   app.post('/api/seller/listings/:id', async (c) => {
     try {
       const dbc = db(c.env);
@@ -110,7 +110,15 @@ export function registerListingRoutes(app: Hono<{ Bindings: Env }>) {
       const input = await c.req.json().catch(() => null);
       const result = await updateListing(dbc, { vendorId: seller.vendorId, kind: seller.kind, userId: seller.userId }, c.req.param('id'), input);
       if (!result.ok) return c.json({ error: result.message }, result.status);
-      return c.json({ ok: true });
+      const { rows: vr } = await dbc.execute({ sql: 'SELECT store_name FROM vendors WHERE id = ?', args: [seller.vendorId] });
+      const b = (input ?? {}) as Record<string, unknown>;
+      await alertAdmin(c.env, {
+        kind: 'listing',
+        summary: `Updated: ${String(b.title ?? '')}`,
+        lines: [['Product', String(b.title ?? '')], ['Seller', String(vr[0]?.store_name ?? '')], ['Type', String(b.type ?? '')], ['Price', `₦${String(b.price ?? '')}`], ['Note', 'Returned to review after seller edit']],
+        reviewUrl: `${new URL(c.req.url).origin}/admin?section=products`,
+      });
+      return c.json({ ok: true, status: 'pending' });
     } catch {
       return c.json(UNAVAILABLE, 503);
     }
