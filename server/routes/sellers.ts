@@ -21,7 +21,7 @@ import {
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, writeSessionCookie } from './account';
 import { notify, sellerForVendor } from '../email/notify';
 import { alertAdmin } from '../email/admin-alerts';
-import { hideActivity, recentActivities } from '../catalog/admin';
+import { hideActivity, recentActivities, type ActivityItem } from '../catalog/admin';
 import { applicationDecisionEmail, passwordResetEmail, verifyEmailEmail } from '../email/templates';
 
 const UNAVAILABLE = { error: 'The marketplace is unavailable right now. Please try again shortly.' };
@@ -216,7 +216,19 @@ export function registerSellerRoutes(app: Hono<{ Bindings: Env }>) {
       if (!admin) return c.json({ error: 'Admin sign-in required.' }, 401);
       const daysRaw = c.req.query('days');
       const days = daysRaw === '7' ? 7 : daysRaw === '30' ? 30 : 30;
-      return c.json({ counts: await overviewCounts(dbc), activities: await recentActivities(dbc, 12, days) });
+      // Counts are the primary Overview content: always load them. The activity feed is a
+      // secondary enhancement — if it fails (e.g. a pending migration such as the
+      // activity_hidden table has not been applied yet), return an empty feed rather than
+      // failing the whole Overview. This keeps the stats cards working while migrations
+      // catch up.
+      const counts = await overviewCounts(dbc);
+      let activities: ActivityItem[] = [];
+      try {
+        activities = await recentActivities(dbc, 12, days);
+      } catch {
+        activities = [];
+      }
+      return c.json({ counts, activities });
     } catch {
       return c.json(UNAVAILABLE, 503);
     }

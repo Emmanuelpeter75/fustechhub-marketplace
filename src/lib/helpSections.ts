@@ -16,7 +16,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   { id: 'user-agreement', label: 'Marketplace User Agreement', icon: 'assignment' },
   { id: 'orders-payments-delivery', label: 'Orders, Payments & Delivery', icon: 'receipt_long' },
   { id: 'digital-products', label: 'Digital Products & Courses', icon: 'play_lesson' },
-  { id: 'complaints-and-support', label: 'Complaints & Support', icon: 'life_support' },
+  { id: 'complaints-and-support', label: 'Complaints & Support', icon: 'support_agent' },
 ];
 
 // Canonical destination for contextual help icons. Centralised so a question mark

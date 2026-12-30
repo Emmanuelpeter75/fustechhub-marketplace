@@ -37,14 +37,17 @@ function page(title: string, body: string): string {
 <style>
 body{font-family:system-ui,sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#1B1B1E}
 a{color:#295BFF}
+.step{font-size:13px;color:#666;font-family:ui-monospace,monospace}
 </style></head>
 <body>${body}</body></html>`;
 }
 
 function errorPage(step: string, message: string, status: 400 | 500 = 400) {
+  // The step is shown so the exact failure point is visible to the user and easy to report
+  // back — it distinguishes a missing cookie, a bad redirect, a state mismatch, etc.
   const html = page(
     'Sign-in failed',
-    `<h1>Sign-in failed</h1><p>${esc(message)}</p><p><a href="/login">Back to sign in</a></p>`,
+    `<h1>Sign-in failed</h1><p>${esc(message)}</p><p class="step">Step: ${esc(step)}</p><p><a href="/login">Back to sign in</a></p>`,
   );
   return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
@@ -70,19 +73,37 @@ app.get('/auth/login', async (c) => {
     httpOnly: true,
     sameSite: 'Lax',
     secure: isSecure(c.req.url),
-    path: '/auth',
-    maxAge: 600,
+    // Root path: the cookie is then sent on every path, including /auth/callback, with no
+    // path-matching ambiguity. It is short-lived and httpOnly, so scoping to / is safe.
+    path: '/',
+    // Generous window: a sign-in can involve several provider steps and the callback may
+    // arrive well after the authorize redirect. 30 minutes avoids "the sign-in attempt
+    // expired" on slow or repeated flows, while still bounding the stale-callback window.
+    maxAge: 1800,
   });
   return c.redirect(url, 302);
 });
 
 app.get('/auth/callback', async (c) => {
   const raw = getCookie(c, PENDING_COOKIE);
-  deleteCookie(c, PENDING_COOKIE, { path: '/auth' });
+  deleteCookie(c, PENDING_COOKIE, { path: '/' });
 
-  const pending = raw ? await unseal<PendingLogin>(raw, c.env.SESSION_SECRET) : null;
-  if (!pending) return errorPage('state', 'The sign-in attempt expired. Please try again.');
-  if (!ALLOWED_REDIRECT_URIS.includes(pending.redirectUri)) return errorPage('redirect_uri', 'The redirect address is not allowed.');
+  // Distinguish the failure modes so the exact problem is visible (the step is shown on the
+  // error page and logged for `npx wrangler tail`). A missing cookie and a cookie that fails
+  // to unseal (e.g. SESSION_SECRET mismatch) previously both read as a generic "expired".
+  if (!raw) {
+    console.warn('[auth/callback] No pending-login cookie present on the callback.');
+    return errorPage('no_pending_cookie', 'The sign-in attempt could not be found. Please try signing in again.');
+  }
+  const pending = await unseal<PendingLogin>(raw, c.env.SESSION_SECRET);
+  if (!pending) {
+    console.warn('[auth/callback] Pending-login cookie present but could not be verified (SESSION_SECRET mismatch or corrupted cookie).');
+    return errorPage('bad_pending_cookie', 'The sign-in session could not be verified. Please try signing in again.');
+  }
+  if (!ALLOWED_REDIRECT_URIS.includes(pending.redirectUri)) {
+    console.warn('[auth/callback] Redirect URI not allowed:', pending.redirectUri);
+    return errorPage('redirect_uri', 'The redirect address is not allowed.');
+  }
 
   const providerError = c.req.query('error');
   if (providerError) {

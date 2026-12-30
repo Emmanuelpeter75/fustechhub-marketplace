@@ -87,38 +87,27 @@ export default function AdminPage() {
     );
   }
 
-  function ProfileFooter() {
-    const initials = (adminSession.name || adminSession.email).slice(0, 2).toUpperCase();
+  // Log Out control only — the profile avatar/icon has been removed per request.
+  function LogOutButton() {
     return (
-      <div className="pt-gutter-md border-t border-glass-border/40 flex flex-col gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm px-gutter-xs">
-          <div className="w-9 h-9 rounded-full bg-electric-blue text-light-on-primary flex items-center justify-center font-label shrink-0">
-            <span className="text-label-md">{initials}</span>
-          </div>
-          <div className="min-w-0">
-            <p className="font-label text-label-md text-light-on-primary leading-tight truncate">{adminSession.name || 'Admin'}</p>
-            <p className="font-label text-label-sm text-sky-bright leading-tight truncate">Super Admin</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="w-full flex items-center gap-gutter-sm rounded bg-glass-surface hover:bg-electric-blue px-3 py-2 font-label text-light-on-primary transition-colors duration-state-change ease-state-change"
-          onClick={async () => {
-            await signOut();
-            window.location.href = '/';
-          }}
-        >
-          <Icon name="logout" className="text-[18px]" />
-          <span className="text-label-md">Log Out</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={async () => {
+          await signOut();
+          window.location.href = '/';
+        }}
+        className="w-full flex items-center gap-gutter-sm rounded bg-glass-surface hover:bg-electric-blue px-3 py-2 font-label text-light-on-primary transition-colors duration-state-change ease-state-change"
+      >
+        <Icon name="logout" className="text-[18px]" />
+        <span className="text-label-md">Log Out</span>
+      </button>
     );
   }
 
   return (
     <div className="flex flex-col lg:flex-row min-h-screen bg-light-surface">
-      {/* Mobile top header: full-width, sticky. Large hamburger top-left + brand.
-          Profile and other controls live in the drawer, keeping this header clean. */}
+      {/* Mobile top header: full-width, sticky. Hamburger (three-line) top-left opens the
+          side panel. No profile icon here. */}
       <header className="lg:hidden sticky top-0 z-30 bg-hero-top text-light-on-primary border-b border-glass-border/40 px-page-margin-mobile py-3">
         <div className="flex items-center gap-gutter-sm min-w-0">
           <button
@@ -134,7 +123,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      {/* Desktop persistent sidebar */}
+      {/* Desktop persistent sidebar on the left */}
       <aside
         aria-label="Admin navigation"
         className="hidden lg:flex lg:w-72 lg:shrink-0 min-h-screen bg-hero-top text-light-on-primary border-r border-glass-border/40 p-gutter-md flex-col justify-between"
@@ -145,10 +134,12 @@ export default function AdminPage() {
           </div>
           <Nav />
         </div>
-        <ProfileFooter />
+        <div className="pt-gutter-md border-t border-glass-border/40">
+          <LogOutButton />
+        </div>
       </aside>
 
-      {/* Mobile slide-over drawer */}
+      {/* Mobile slide-over side panel */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
@@ -175,13 +166,15 @@ export default function AdminPage() {
               </div>
               <Nav />
             </div>
-            <ProfileFooter />
+            <div className="pt-gutter-md border-t border-glass-border/40">
+              <LogOutButton />
+            </div>
           </aside>
         </div>
       )}
 
-      {/* Main workspace */}
-      <main className="flex-1 min-w-0 px-page-margin-mobile lg:px-page-margin-desktop py-gutter-lg pb-24 flex flex-col gap-gutter-lg max-w-7xl">
+      {/* Main workspace — full available width beside the sidebar. */}
+      <main className="flex-1 min-w-0 px-page-margin-mobile lg:px-page-margin-desktop py-gutter-lg pb-24 flex flex-col gap-gutter-lg">
         {section === 'overview' && <Overview link={link} />}
         {section === 'vendors' && <VendorManagement initialTab={initialTab} />}
         {section === 'products' && <ListingsView initialTab={initialTab} />}

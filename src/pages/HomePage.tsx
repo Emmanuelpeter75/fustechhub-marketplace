@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { SellCTA } from '../components/SellCTA';
 import { ListingCarousel } from '../components/ListingCarousel';
+import { ListingCard } from '../components/ListingCard';
 import { ErrorBlock } from '../components/DataState';
 import { CATEGORIES, FEATURED_HOME_LIMIT } from '../data/catalog';
 import { useApi, type ApiListing } from '../lib/api';
@@ -110,7 +111,23 @@ export default function HomePage() {
       </section>
 
       {digital.length > 0 && (
-        <ListingCarousel id="digital" title="Digital Products" description="Downloadable study guides and templates from student creators." viewAllHref="/shop?type=digital" listings={digital} />
+        <section aria-labelledby="digital" className="space-y-4">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <h2 id="digital" className="section-title mb-1">Digital Products</h2>
+              <p className="text-on-surface-variant">Downloadable study guides and templates from student creators.</p>
+            </div>
+            <Link to="/shop?type=digital" className="shrink-0 text-sm font-semibold text-electric-blue">View all</Link>
+          </div>
+          {/* Responsive grid: one clean full-width card per row on the smallest phones
+              (no horizontal cutoff, no cramping), two on small tablets, four on desktop
+              — matching the carousel's desktop grid. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {digital.map((l) => (
+              <ListingCard key={l.id} listing={l} />
+            ))}
+          </div>
+        </section>
       )}
 
       {courses.length > 0 && (

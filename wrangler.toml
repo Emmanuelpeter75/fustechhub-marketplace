@@ -1,13 +1,15 @@
 name = "fustechhub-marketplace"
-main = "server/worker.ts"
 compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Workers entry point: routes /api and /auth to the Hono server, serves the
+# built SPA from dist/ for everything else (via the ASSETS binding below).
+main = "server/worker.ts"
 
 [assets]
-directory = "./dist"
-binding = "ASSETS"
-not_found_handling = "single-page-application"
+directory = "dist"
 
-# Public values only. Secrets go in .dev.vars locally and in Cloudflare's Settings for production.
+# Public values only. Secrets go in .dev.vars locally and in Cloudflare Settings in production.
 [vars]
 OAUTH_CLIENT_ID = "19d6b007-b10b-4a64-a826-68d2f69cf029"
 OAUTH_ISSUER_BASE = "https://pcqghwkofiajfnigiyrv.supabase.co/auth/v1"

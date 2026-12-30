@@ -13,6 +13,18 @@ import { useSession } from '../lib/session';
 import NotFoundPage from './NotFoundPage';
 import ReportListing from './ReportListing';
 
+// Maps a saved digital file type to a recognisable Material Symbols icon so the
+// "What you receive" tag shows a proper document/archive icon instead of a generic
+// "FILE" glyph. Unknown/custom types fall back to a generic drive-file icon.
+function fileTypeIcon(format: string): string {
+  const f = format.trim().toLowerCase();
+  if (f === 'pdf') return 'picture_as_pdf';
+  if (f === 'doc' || f === 'docx') return 'description';
+  if (f === 'zip') return 'folder_zip';
+  if (f === 'mp4' || f === 'mp3' || f === 'mov') return 'video_file';
+  return 'insert_drive_file';
+}
+
 export default function ListingPage() {
   const { id = '' } = useParams();
   const req = useApi<{ listing: ApiListingDetail }>(id ? `/api/listings/${encodeURIComponent(id)}` : null);
@@ -113,7 +125,7 @@ export default function ListingPage() {
               {listing.type === 'digital' && listing.format && (
                 <p className="mt-3">
                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-tint px-2.5 py-1 text-[12px] font-semibold text-navy-deep">
-                    <Icon name="file" className="text-[14px]" />
+                    <Icon name={fileTypeIcon(listing.format)} className="text-[14px]" />
                     File type: {listing.format}
                   </span>
                 </p>
