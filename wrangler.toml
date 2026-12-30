@@ -18,10 +18,5 @@ not_found_handling = "single-page-application"
 OAUTH_CLIENT_ID = "19d6b007-b10b-4a64-a826-68d2f69cf029"
 OAUTH_ISSUER_BASE = "https://pcqghwkofiajfnigiyrv.supabase.co/auth/v1"
 EMAIL_FROM = "FUSTECHHub Marketplace <noreply@fustechhub.com.ng>"
-SUPPORT_EMAIL = "support@fustechhub.com.ng"
+SUPPORT_EMAIL = "kelechipeter37@gmail.com"
 SUPPORT_WHATSAPP = "09047068918"
-
-[observability.logs]
-enabled = false
-invocation_logs = true
-

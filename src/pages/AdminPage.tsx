@@ -139,34 +139,36 @@ export default function AdminPage() {
         </div>
       </aside>
 
-      {/* Mobile slide-over side panel */}
+      {/* Mobile full-screen navigation. Opens from the hamburger in the mobile header and
+          occupies the entire mobile screen, so the dashboard content cannot overlap it.
+          The X (close) icon returns to the dashboard. Desktop uses the persistent sidebar
+          above; lg:hidden here keeps the desktop layout completely unchanged. */}
       {menuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            type="button"
-            aria-label="Close menu"
-            className="absolute inset-0 bg-hero-top/60"
-            onClick={() => setMenuOpen(false)}
-          />
+        <div className="fixed inset-0 z-50 lg:hidden bg-hero-top text-light-on-primary">
           <aside
             aria-label="Mobile admin navigation"
-            className="absolute left-0 top-0 h-full w-72 max-w-[85vw] bg-hero-top text-light-on-primary border-r border-glass-border/40 p-gutter-md flex flex-col justify-between overflow-y-auto"
+            className="flex h-full w-full flex-col overflow-y-auto"
           >
-            <div className="flex flex-col gap-gutter-md">
-              <div className="flex items-center justify-between pb-gutter-md border-b border-glass-border/40">
-                <Brand />
-                <button
-                  type="button"
-                  aria-label="Close navigation"
-                  onClick={() => setMenuOpen(false)}
-                  className="w-8 h-8 rounded-sm bg-glass-surface text-light-on-primary flex items-center justify-center"
-                >
-                  <Icon name="close" className="text-[20px]" />
-                </button>
-              </div>
+            {/* Header row: branding on the left, X close icon on the right */}
+            <div className="flex items-center justify-between gap-gutter-sm px-page-margin-mobile py-3 border-b border-glass-border/40">
+              <Brand />
+              <button
+                type="button"
+                aria-label="Close navigation"
+                onClick={() => setMenuOpen(false)}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-glass-surface border border-glass-border text-light-on-primary hover:bg-electric-blue transition-colors"
+              >
+                <Icon name="close" className="text-[24px]" />
+              </button>
+            </div>
+
+            {/* Navigation links — scrollable, fills the available space */}
+            <div className="flex-1 overflow-y-auto px-gutter-md py-gutter-md">
               <Nav />
             </div>
-            <div className="pt-gutter-md border-t border-glass-border/40">
+
+            {/* Log Out pinned to the bottom */}
+            <div className="px-gutter-md py-gutter-md border-t border-glass-border/40">
               <LogOutButton />
             </div>
           </aside>
