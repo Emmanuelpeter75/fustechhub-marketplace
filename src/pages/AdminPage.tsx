@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type React from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
@@ -28,6 +28,22 @@ const CAMPUSES = ['FUSTECH Epe', 'LASU Epe', 'YABATECH', 'LASUED'] as const;
 export default function AdminPage() {
   const { loading, session } = useSession();
   const [params, setParams] = useSearchParams();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // While the menu is open: Escape closes it, and the page behind stops scrolling.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [menuOpen]);
 
   if (loading) return <LoadingBlock />;
   if (!session || session.role !== 'admin') return <Navigate to="/admin/login" replace />;
@@ -35,7 +51,6 @@ export default function AdminPage() {
   const adminSession = session;
   const requested = params.get('section');
   const section: Section = SECTIONS.some((s) => s.id === requested) ? (requested as Section) : 'overview';
-  const current = SECTIONS.find((s) => s.id === section)!;
   // A `tab` query param lets the Overview stat cards jump straight to a filtered tab
   // (e.g. Pending Vendor Approvals -> Vendor Management -> Pending tab).
   const initialTab = params.get('tab');
@@ -61,47 +76,121 @@ export default function AdminPage() {
     );
   }
 
-  return (
-    <div className="flex flex-col min-h-screen bg-light-surface">
-      {/* Full-width sticky top bar. Brand on the left, all section links in a horizontal
-          nav that wraps on small screens. No hamburger, no sidebar, no profile icon —
-          the admin workspace uses the full available width. */}
-      <header className="sticky top-0 z-30 bg-hero-top text-light-on-primary border-b border-glass-border/40">
-        <div className="px-page-margin-mobile lg:px-page-margin-desktop py-3 flex items-center gap-gutter-md flex-wrap">
-          <Brand />
-          <nav aria-label="Admin sections" className="flex flex-1 flex-wrap items-center gap-gutter-xs min-w-0">
-            {SECTIONS.map((s) => (
-              <Link
-                key={s.id}
-                to={link(s.id)}
-                aria-current={section === s.id ? 'page' : undefined}
-                className={`flex items-center gap-gutter-xs rounded px-3 py-2 font-label transition-colors duration-state-change ease-state-change ${
-                  section === s.id
-                    ? 'bg-electric-blue text-light-on-primary'
-                    : 'text-light-surface-container-low hover:bg-glass-surface'
-                }`}
-              >
-                <Icon name={s.icon} className="text-[18px] shrink-0" />
-                <span className="text-label-md truncate">{s.label}</span>
-              </Link>
-            ))}
-          </nav>
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut();
-              window.location.href = '/';
-            }}
-            className="flex items-center gap-gutter-sm rounded bg-glass-surface hover:bg-electric-blue px-3 py-2 font-label text-light-on-primary transition-colors duration-state-change ease-state-change shrink-0"
+  function Nav() {
+    return (
+      <nav aria-label="Admin sections" className="flex flex-col gap-gutter-xs">
+        {SECTIONS.map((s) => (
+          <Link
+            key={s.id}
+            to={link(s.id)}
+            onClick={() => setMenuOpen(false)}
+            aria-current={section === s.id ? 'page' : undefined}
+            className={`flex items-center justify-between gap-gutter-sm rounded px-3 py-2.5 font-label transition-colors duration-state-change ease-state-change ${
+              section === s.id
+                ? 'bg-electric-blue text-light-on-primary'
+                : 'text-light-surface-container-low hover:bg-glass-surface'
+            }`}
           >
-            <Icon name="logout" className="text-[18px]" />
-            <span className="text-label-md">Log Out</span>
-          </button>
+            <span className="flex items-center gap-gutter-sm min-w-0">
+              <Icon name={s.icon} className="text-[18px] shrink-0" />
+              <span className="text-label-md truncate">{s.label}</span>
+            </span>
+          </Link>
+        ))}
+      </nav>
+    );
+  }
+
+  function ProfileFooter() {
+    const initials = (adminSession.name || adminSession.email).slice(0, 2).toUpperCase();
+    return (
+      <div className="pt-gutter-md border-t border-glass-border/40 flex flex-col gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm px-gutter-xs">
+          <div className="w-9 h-9 rounded-full bg-electric-blue text-light-on-primary flex items-center justify-center font-label shrink-0">
+            <span className="text-label-md">{initials}</span>
+          </div>
+          <div className="min-w-0">
+            <p className="font-label text-label-md text-light-on-primary leading-tight truncate">{adminSession.name || 'Admin'}</p>
+            <p className="font-label text-label-sm text-sky-bright leading-tight truncate">Super Admin</p>
+          </div>
         </div>
+        <button
+          type="button"
+          className="w-full flex items-center gap-gutter-sm rounded bg-glass-surface hover:bg-electric-blue px-3 py-2 font-label text-light-on-primary transition-colors duration-state-change ease-state-change"
+          onClick={async () => {
+            await signOut();
+            window.location.href = '/';
+          }}
+        >
+          <Icon name="logout" className="text-[18px]" />
+          <span className="text-label-md">Log Out</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col lg:flex-row min-h-screen bg-light-surface">
+      {/* Mobile top bar: the menu button shows ☰ when closed. */}
+      <header className="lg:hidden sticky top-0 z-30 bg-hero-top text-light-on-primary border-b border-glass-border/40 px-page-margin-mobile py-3 flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <MenuButton open={menuOpen} onToggle={() => setMenuOpen((o) => !o)} />
+          <Brand />
+        </div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 rounded-full bg-glass-surface border border-glass-border px-3 py-1.5 font-label text-label-sm text-light-on-primary shrink-0 hover:bg-electric-blue transition-colors"
+        >
+          <Icon name="open_in_new" className="text-[16px]" />
+          <span className="text-label-sm">Store</span>
+        </Link>
       </header>
 
-      {/* Main workspace — full width, no sidebar. */}
-      <main className="flex-1 min-w-0 px-page-margin-mobile lg:px-page-margin-desktop py-gutter-lg flex flex-col gap-gutter-lg">
+      {/* Desktop persistent sidebar */}
+      <aside
+        aria-label="Admin navigation"
+        className="hidden lg:flex lg:w-72 lg:shrink-0 min-h-screen bg-hero-top text-light-on-primary border-r border-glass-border/40 p-gutter-md flex-col justify-between"
+      >
+        <div className="flex flex-col gap-gutter-lg">
+          <div className="flex items-center px-gutter-xs pb-gutter-md border-b border-glass-border/40">
+            <Brand />
+          </div>
+          <Nav />
+        </div>
+        <ProfileFooter />
+      </aside>
+
+      {/* Mobile full-screen menu. Its own top bar puts the X exactly where the ☰ was. */}
+      {menuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation"
+          className="fixed inset-0 z-50 lg:hidden bg-hero-top text-light-on-primary flex flex-col"
+        >
+          <div className="flex items-center justify-between gap-gutter-sm px-page-margin-mobile py-3 border-b border-glass-border/40 shrink-0">
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <MenuButton open={menuOpen} onToggle={() => setMenuOpen(false)} />
+              <Brand />
+            </div>
+            <Link
+              to="/"
+              onClick={() => setMenuOpen(false)}
+              className="inline-flex items-center gap-1 rounded-full bg-glass-surface border border-glass-border px-3 py-1.5 font-label text-label-sm text-light-on-primary shrink-0 hover:bg-electric-blue transition-colors"
+            >
+              <Icon name="open_in_new" className="text-[16px]" />
+              <span className="text-label-sm">Store</span>
+            </Link>
+          </div>
+          <div className="flex-1 overflow-y-auto px-page-margin-mobile py-gutter-lg flex flex-col justify-between gap-gutter-lg">
+            <Nav />
+            <ProfileFooter />
+          </div>
+        </div>
+      )}
+
+      {/* Main workspace */}
+      <main className="flex-1 min-w-0 px-page-margin-mobile lg:px-page-margin-desktop py-gutter-lg pb-24 flex flex-col gap-gutter-lg max-w-7xl">
         {section === 'overview' && <Overview link={link} />}
         {section === 'vendors' && <VendorManagement initialTab={initialTab} />}
         {section === 'products' && <ListingsView initialTab={initialTab} />}
@@ -112,6 +201,21 @@ export default function AdminPage() {
         {section === 'settings' && <SettingsView />}
       </main>
     </div>
+  );
+}
+
+// Hamburger (☰) when closed, X when open.
+function MenuButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={open ? 'Close navigation' : 'Open navigation'}
+      aria-expanded={open}
+      onClick={onToggle}
+      className="w-9 h-9 rounded-sm bg-glass-surface border border-glass-border text-light-on-primary flex items-center justify-center shrink-0 hover:bg-electric-blue transition-colors"
+    >
+      <Icon name={open ? 'close' : 'menu'} className="text-[20px]" />
+    </button>
   );
 }
 
@@ -261,8 +365,7 @@ interface ActivityItem {
 }
 
 function Overview({ link }: { link: (s: Section, tab?: string) => string }) {
-  const [range, setRange] = useState<'7' | '30'>('30');
-  const req = useApi<{ counts: Counts; activities: ActivityItem[] }>(`/api/admin/overview?days=${range}`);
+  const req = useApi<{ counts: Counts; activities: ActivityItem[] }>('/api/admin/overview');
   if (req.loading) return <SkeletonStatGrid count={8} />;
   if (req.error || !req.data) return <ErrorBlock />;
   const c = req.data.counts;
@@ -326,157 +429,48 @@ function Overview({ link }: { link: (s: Section, tab?: string) => string }) {
         )}
       </section>
 
-      {/* Recent Activities — grouped by date, with a range selector and per-entry history removal. */}
-      <RecentActivities activities={req.data.activities} range={range} setRange={setRange} onHide={() => req.reload()} />
+      {/* Recent Activities — informational only. Approval actions live in the management sections. */}
+      <section aria-label="Recent marketplace activities">
+        <article className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
+            <div className="flex flex-col gap-gutter-xs">
+              <h2 className="font-title text-title-lg text-light-primary">Recent Activities</h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">Latest registrations, listing reviews, orders, and moderation events.</p>
+            </div>
+          </header>
+          {req.data.activities.length === 0 ? (
+            <p className="font-body text-body-md text-light-on-surface-variant">No recent activity yet.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-light-outline-variant">
+              {req.data.activities.map((a) => {
+                const toneBg: Record<string, string> = {
+                  info: 'bg-sky-tint text-electric-blue',
+                  warning: 'bg-warning-tint text-warning',
+                  success: 'bg-success-tint text-success',
+                  error: 'bg-light-error-container text-light-on-error-container',
+                  neutral: 'bg-light-surface-container-low text-light-primary',
+                };
+                return (
+                  <li key={a.id} className="py-gutter-sm first:pt-0 last:pb-0 flex items-start justify-between gap-gutter-md">
+                    <div className="flex items-start gap-gutter-sm min-w-0">
+                      <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${toneBg[a.tone]}`}>
+                        <Icon name={a.icon} className="text-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-body text-body-md text-light-on-surface">{a.title}</p>
+                        {a.detail && <p className="font-body text-body-sm text-light-on-surface-variant">{a.detail}</p>}
+                      </div>
+                    </div>
+                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">{formatRelative(a.at)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </article>
+      </section>
     </section>
   );
-}
-
-// Groups the Overview activity feed by date (Today / Yesterday / dated), with a date-range
-// selector, a limited number of items shown per date, a "Show more" per date, and a delete
-// action that removes only the history entry (never the underlying user/order/product).
-function RecentActivities({
-  activities,
-  range,
-  setRange,
-  onHide,
-}: {
-  activities: ActivityItem[];
-  range: '7' | '30';
-  setRange: (r: '7' | '30') => void;
-  onHide: () => void;
-}) {
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const { toast } = useToast();
-
-  const toneBg: Record<string, string> = {
-    info: 'bg-sky-tint text-electric-blue',
-    warning: 'bg-warning-tint text-warning',
-    success: 'bg-success-tint text-success',
-    error: 'bg-light-error-container text-light-on-error-container',
-    neutral: 'bg-light-surface-container-low text-light-primary',
-  };
-
-  const PER_DATE_LIMIT = 3;
-
-  // Group activities by day label, preserving the newest-first order within each group.
-  const groups = groupByDay(activities);
-
-  async function hide(id: string) {
-    setBusyId(id);
-    const res = await postJson(`/api/admin/activities/${encodeURIComponent(id)}/hide`, {});
-    setBusyId(null);
-    if (res.ok) {
-      toast('Activity removed from history.', 'success');
-      onHide();
-    } else {
-      toast(res.data.error ?? 'Could not remove the activity.', 'error');
-    }
-  }
-
-  return (
-    <section aria-label="Recent marketplace activities">
-      <article className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-md">
-        <header className="flex flex-wrap items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant">
-          <div className="flex flex-col gap-gutter-xs">
-            <h2 className="font-title text-title-lg text-light-primary">Recent Activities</h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">Latest registrations, listing reviews, orders, and moderation events.</p>
-          </div>
-          <div role="group" aria-label="Activity date range" className="flex rounded-full border border-light-outline-variant overflow-hidden">
-            {(['7', '30'] as const).map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={range === d}
-                onClick={() => { setRange(d); setExpanded({}); }}
-                className={`px-3 py-1.5 text-label-sm font-semibold transition-colors ${range === d ? 'bg-electric-blue text-light-on-primary' : 'bg-transparent text-light-on-surface-variant hover:bg-light-surface-container-low'}`}
-              >
-                Last {d} Days
-              </button>
-            ))}
-          </div>
-        </header>
-
-        {activities.length === 0 ? (
-          <p className="font-body text-body-md text-light-on-surface-variant">No recent activity yet.</p>
-        ) : (
-          <div className="flex flex-col gap-gutter-md">
-            {groups.map((group) => {
-              const visible = expanded[group.key] ? group.items : group.items.slice(0, PER_DATE_LIMIT);
-              return (
-                <div key={group.key} className="flex flex-col gap-gutter-xs">
-                  <h3 className="font-label text-label-md font-semibold text-light-on-surface-variant">{group.label}</h3>
-                  <ul className="flex flex-col divide-y divide-light-outline-variant">
-                    {visible.map((a) => (
-                      <li key={a.id} className="py-gutter-sm first:pt-0 last:pb-0 flex items-start justify-between gap-gutter-md">
-                        <div className="flex items-start gap-gutter-sm min-w-0">
-                          <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${toneBg[a.tone]}`}>
-                            <Icon name={a.icon} className="text-[18px]" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-body text-body-md text-light-on-surface">{a.title}</p>
-                            {a.detail && <p className="font-body text-body-sm text-light-on-surface-variant">{a.detail}</p>}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-gutter-sm shrink-0">
-                          <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">{formatRelative(a.at)}</span>
-                          <button
-                            type="button"
-                            onClick={() => hide(a.id)}
-                            disabled={busyId === a.id}
-                            aria-label="Remove this activity from history"
-                            title="Remove from history (does not delete the underlying record)"
-                            className="grid h-7 w-7 place-items-center rounded-full text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container transition-colors"
-                          >
-                            <Icon name="delete" className="text-[16px]" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  {group.items.length > PER_DATE_LIMIT && (
-                    <button
-                      type="button"
-                      onClick={() => setExpanded((p) => ({ ...p, [group.key]: !p[group.key] }))}
-                      className="self-start text-label-sm font-semibold text-electric-blue hover:underline"
-                    >
-                      {expanded[group.key] ? 'Show fewer' : `Show more (${group.items.length - PER_DATE_LIMIT} more)`}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </article>
-    </section>
-  );
-}
-
-// Buckets activity items into Today / Yesterday / dated groups, newest first within each group.
-function groupByDay(activities: ActivityItem[]): { key: string; label: string; items: ActivityItem[] }[] {
-  const today = new Date();
-  const todayKey = dayKey(today);
-  const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-  const yesterdayKey = dayKey(yesterday);
-  const buckets = new Map<string, { key: string; label: string; items: ActivityItem[] }>();
-  const sorted = [...activities].sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0));
-  for (const a of sorted) {
-    const d = new Date(a.at);
-    if (Number.isNaN(d.getTime())) continue;
-    const key = dayKey(d);
-    if (!buckets.has(key)) {
-      const label = key === todayKey ? 'Today' : key === yesterdayKey ? 'Yesterday' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-      buckets.set(key, { key, label, items: [] });
-    }
-    buckets.get(key)!.items.push(a);
-  }
-  return [...buckets.values()];
-}
-
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
 function formatRelative(iso: string): string {
@@ -1467,7 +1461,6 @@ function OrderWorkspaceModal({ order, onClose, onAction }: { order: AdminOrder; 
   const { toast } = useToast();
   const st = ORDER_STATUS_LABEL[order.status] ?? { label: order.status, tone: 'info' as const };
   const isWaiting = order.status === 'sent';
-  const isPaid = order.status === 'marked_paid' || order.status === 'handed_over' || order.status === 'access_released';
   const isExpired = isWaiting && order.linkExpiresAt && new Date(order.linkExpiresAt).getTime() <= Date.now();
 
   function paymentText(): string {
@@ -1584,16 +1577,7 @@ function ReportsView() {
     setReviewing(null);
     setConfirming(null);
     setNote('');
-    if (action === 'warn') {
-      // Only report success if the email provider actually accepted the send.
-      if (res.data.emailSent) {
-        toast('Seller warning email sent.', 'success');
-      } else {
-        toast('Report actioned, but the warning email was not sent. Check RESEND_API_KEY and the sender domain.', 'error');
-      }
-    } else {
-      toast(action === 'dismiss' ? 'Report dismissed.' : 'Product hidden from the marketplace.');
-    }
+    toast(action === 'dismiss' ? 'Report dismissed.' : action === 'warn' ? 'Seller warned by email.' : 'Product hidden from the marketplace.');
     req.reload();
   }
 
